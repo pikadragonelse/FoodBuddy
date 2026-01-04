@@ -1,39 +1,41 @@
+import AdBanner from "@/components/AdBanner";
 import CompactFoodCard from "@/components/CompactFoodCard";
 import {
-    HeroSection,
-    SelectedTagsBar,
-    SkeletonLoader,
-    TagSection,
+  HeroSection,
+  SelectedTagsBar,
+  SkeletonLoader,
+  TagSection,
 } from "@/components/explore";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useInterstitialAd } from "@/hooks/useInterstitialAd";
 import {
-    BUDGET_CATEGORIES,
-    CategoryItem,
-    ExploreResult,
-    MEAL_CATEGORIES,
-    MOOD_CATEGORIES,
-    OCCASION_CATEGORIES,
-    searchByCategory,
-    searchByKeyword,
+  BUDGET_CATEGORIES,
+  CategoryItem,
+  ExploreResult,
+  MEAL_CATEGORIES,
+  MOOD_CATEGORIES,
+  OCCASION_CATEGORIES,
+  searchByCategory,
+  searchByKeyword,
 } from "@/services/exploreService";
 import { exploreStyles as styles } from "@/styles/exploreStyles";
 import { getAddressFromCoords, getCoordsFromAddress, getCurrentLocation } from "@/utils/geoUtils";
 import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    Keyboard,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -67,6 +69,10 @@ export default function ExploreScreen() {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [manualAddress, setManualAddress] = useState("");
   const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
+  const [loadMoreCount, setLoadMoreCount] = useState(0);
+
+  // Interstitial Ad
+  const { showAd: showInterstitialAd, isLoaded: isAdLoaded } = useInterstitialAd();
 
   // Get all categories
   const ALL_CATEGORIES = [
@@ -264,6 +270,14 @@ export default function ExploreScreen() {
       
       if (uniqueNewResults.length > 0) {
         setResults(prev => [...prev, ...uniqueNewResults]);
+      }
+
+      // Show interstitial ad every 2nd load more
+      const newCount = loadMoreCount + 1;
+      setLoadMoreCount(newCount);
+      if (newCount % 2 === 0 && isAdLoaded) {
+        console.log('📺 [Explore] Showing interstitial ad...');
+        showInterstitialAd();
       }
     } catch (error) {
       console.error("Load more error:", error);
@@ -583,6 +597,9 @@ const ResultsView = ({
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.resultsList}
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <AdBanner style={{ marginBottom: 16 }} />
+        }
         ListFooterComponent={
           <TouchableOpacity
             style={[
