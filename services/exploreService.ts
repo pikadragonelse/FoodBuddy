@@ -6,9 +6,15 @@ import {
   OCCASION_CATEGORIES,
 } from "@/constants";
 import type { CategoryItem, ExploreResult } from "@/types";
+import { calculateDistance } from "@/utils/geoUtils";
 import { GoogleGenAI, Type } from "@google/genai";
 import { getUnsplashImage } from "./imageService";
-import { getMapsURL, smartLocationSearch } from "./trackAsia";
+import {
+  getHighQualityUrl,
+  getMapsURL,
+  getPlaceDetail,
+  searchNearbyRestaurants
+} from "./trackAsia";
 
 // Re-export types and constants for backward compatibility
 export {
@@ -29,293 +35,468 @@ const MODEL_NAME = API_CONFIG.GEMINI_MODEL;
 // ========================
 // Types
 // ========================
-export interface ExploreResult {
-  id: string;
-  dishName: string;
-  restaurantName: string;
-  address: string;
-  lat: number;
-  lng: number;
-  distance: number;
-  photoUrl: string;
-  rating: number;
-  priceRange: string;
-  description: string;
+interface GeminiMatchResult {
   placeId: string;
-  googleMapsUrl: string;
-}
-
-interface GeminiExploreItem {
-  dishName: string;
-  restaurantName: string;
-  searchQuery: string;
-  imageKeyword: string;
+  dishRecommendation: string;
   description: string;
   priceRange: string;
 }
 
 // ========================
-// Gemini Schema for Explore (same as Home page gemini.ts)
+// Gemini Schema for Matching Real Places
 // ========================
-const exploreSchema = {
+const matchSchema = {
   type: Type.ARRAY,
   items: {
     type: Type.OBJECT,
     properties: {
-      dishName: {
+      placeId: {
         type: Type.STRING,
-        description: "Tên món ăn hấp dẫn",
+        description: "ID của quán ăn (giữ nguyên từ input)",
       },
-      restaurantName: {
+      dishRecommendation: {
         type: Type.STRING,
-        description: "Tên quán cụ thể",
-      },
-      searchQuery: {
-        type: Type.STRING,
-        description:
-          'Từ khóa chính xác tìm quán kèm tên đường/quận (VD: "Cơm tấm Ba Ghiền Đặng Văn Ngữ")',
-      },
-      imageKeyword: {
-        type: Type.STRING,
-        description:
-          'Từ khóa tiếng Anh ngắn gọn để tìm ảnh đẹp trên Unsplash (VD: "broken rice", "pho soup")',
+        description: "Món ăn đặc trưng nhất tại quán này",
       },
       description: {
         type: Type.STRING,
-        description:
-          "Mô tả hương vị kể chuyện, cảm xúc, hợp mood user. 1-2 câu.",
+        description: "Mô tả hấp dẫn về quán/món (1-2 câu)",
       },
       priceRange: {
         type: Type.STRING,
         description: "Khoảng giá (VD: 50-100k)",
       },
     },
-    required: [
-      "dishName",
-      "restaurantName",
-      "searchQuery",
-      "imageKeyword",
-      "description",
-      "priceRange",
-    ],
+    required: ["placeId", "dishRecommendation", "description", "priceRange"],
   },
 };
 
 // ========================
-// Search by Keyword
+// Calculate Tier based on Rating & Reviews
+// ========================
+const calculateTier = (rating: number, reviewCount: number): 1 | 2 | 3 | undefined => {
+  // Tier 1: "Huyền Thoại / Quán Hot" - Must Try
+  // Sao >= 4.3 VÀ Review >= 500
+  if (rating >= 4.3 && reviewCount >= 500) {
+    return 1;
+  }
+  
+  // Tier 2: "Quán Ruột / Hidden Gem" - Highly Recommended
+  // Sao >= 4.5 VÀ Review >= 50 (nhưng < 500)
+  if (rating >= 4.5 && reviewCount >= 50 && reviewCount < 500) {
+    return 2;
+  }
+  
+  // Tier 3: "An Toàn" - Safe Choice
+  // Sao >= 4.0 VÀ Review >= 100
+  if (rating >= 4.0 && reviewCount >= 100) {
+    return 3;
+  }
+  
+  // Không đủ tiêu chuẩn nào
+  return undefined;
+};
+
+// ========================
+// Generate Search Keywords from User Input
+// ========================
+const generateSearchKeywords = async (input: string): Promise<string[]> => {
+  if (!API_KEY) return [input];
+
+  const prompt = `Bạn là chuyên gia ẩm thực Việt Nam.
+User tìm kiếm: "${input}".
+
+NHIỆM VỤ: Tạo 3-4 từ khóa tìm kiếm RIÊNG BIỆT để tìm quán ăn trên bản đồ.
+Các từ khóa nên bao gồm: loại món ăn cụ thể, biến thể phổ biến.
+
+Ví dụ:
+- "Phở" -> ["Phở bò", "Phở gà", "Phở 24", "Phở Hòa"]
+- "Trà sữa" -> ["Trà sữa", "Gongcha", "Phúc Long", "The Alley"]
+- "Cơm tấm" -> ["Cơm tấm", "Cơm tấm sườn", "Cơm tấm Cali"]
+
+CHỈ TRẢ VỀ JSON ARRAY CHỨA CÁC CHUỖI TỪ KHÓA.`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING }
+        }
+      },
+    });
+
+    const keywords: string[] = JSON.parse(response.text || "[]");
+    return keywords.length > 0 ? keywords : [input];
+  } catch (error) {
+    console.error("❌ Keyword Generation Error:", error);
+    return [input];
+  }
+};
+
+// ========================
+// Match Real Places with User Intent
+// ========================
+const matchPlacesWithIntent = async (
+  searchIntent: string,
+  placesList: any[]
+): Promise<GeminiMatchResult[]> => {
+  if (!API_KEY || placesList.length === 0) return [];
+
+  const inputPlaces = placesList.map(p => ({
+    id: p.place_id,
+    name: p.name,
+    address: p.vicinity || p.description,
+    rating: p.rating
+  }));
+
+  const prompt = `Bạn là "Food Soulmate" thấu hiểu ẩm thực tại Việt Nam.
+User đang tìm: "${searchIntent}".
+
+Dưới đây là danh sách các quán ăn THỰC TẾ gần user:
+${JSON.stringify(inputPlaces, null, 2)}
+
+NHIỆM VỤ:
+1. Chọn tối đa 15 quán PHÙ HỢP NHẤT với yêu cầu của user.
+2. ƯU TIÊN quán có đánh giá cao (>= 4.3 sao) và nhiều review (>= 100).
+2. Với mỗi quán, gợi ý món ăn ĐẶC TRƯNG NHẤT dựa trên TÊN QUÁN.
+   - Ví dụ: Quán "Phở Hòa" -> "Phở Bò Tái Nạm"
+   - Ví dụ: Quán "Highlands Coffee" -> "Phin Sữa Đá"
+   - KHÔNG gợi ý món không liên quan đến loại hình quán.
+3. Mô tả hấp dẫn (1-2 câu) và ước lượng giá.
+
+PHẢI TRẢ VỀ JSON ARRAY.`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: matchSchema,
+      },
+    });
+
+    return JSON.parse(response.text || "[]");
+  } catch (error) {
+    console.error("❌ Place Matching Error:", error);
+    return [];
+  }
+};
+
+// ========================
+// Search by Keyword (NEW LOGIC - Same as Dating tab)
 // ========================
 export const searchByKeyword = async (
   keyword: string,
   userLat: number,
   userLng: number,
+  searchRadius: number = 5
 ): Promise<ExploreResult[]> => {
   if (!API_KEY) {
     throw new Error("Chưa cấu hình Gemini API Key");
   }
 
-  console.log(`🔍 [EXPLORE] Searching for: "${keyword}"`);
+  console.log(`🔍 [EXPLORE] Searching for: "${keyword}" within ${searchRadius}km`);
 
-  const currentDate = new Date().toLocaleDateString("vi-VN", {
-    year: "numeric",
-    month: "long",
+  // Step 1: Generate smart keywords from user input
+  console.log("🧠 [EXPLORE] Generating smart keywords...");
+  const smartKeywords = await generateSearchKeywords(keyword);
+  console.log(`💡 [EXPLORE] Keywords: ${smartKeywords.join(", ")}`);
+
+  // Step 2: Search Track-Asia with multiple keywords (parallel)
+  const radius = searchRadius * 1000; // Convert to meters
+  console.log(`🌐 [EXPLORE] Searching real places within ${searchRadius}km...`);
+
+  const searchPromises = smartKeywords.map(kw => 
+    searchNearbyRestaurants(userLat, userLng, radius, kw)
+  );
+  const multiResults = await Promise.all(searchPromises);
+
+  // Flatten and deduplicate by place_id
+  const flatPlaces = multiResults.flat();
+  const uniqueMap = new Map();
+  flatPlaces.forEach(place => {
+    if (place?.place_id && !uniqueMap.has(place.place_id)) {
+      uniqueMap.set(place.place_id, place);
+    }
   });
 
-  const prompt = `Bạn là một "Food Soulmate" thấu hiểu tâm trạng và sành ăn tại TP.HCM.
-User tìm kiếm: "${keyword}".
-Tọa độ GPS hiện tại: ${userLat.toFixed(6)}, ${userLng.toFixed(6)} (TP.HCM).
-Thời điểm: ${currentDate}
+  const rawPlaces = Array.from(uniqueMap.values());
 
-NHIỆM VỤ: Gợi ý 5 quán/món ăn CỤ THỂ, PHÙ HỢP NHẤT với từ khóa này.
-
-YÊU CẦU BẮT BUỘC (RẤT QUAN TRỌNG):
-- CHỈ gợi ý quán CHẮC CHẮN ĐANG HOẠT ĐỘNG tính đến ${currentDate}
-- Ưu tiên:
-  + Chuỗi nhà hàng lớn (ít khả năng đóng cửa)
-  + Quán hoạt động trên 5 năm, uy tín lâu đời
-  + Quán có nhiều chi nhánh
-  + Quán nổi tiếng được review nhiều trên Foody, Google Maps
-- TUYỆT ĐỐI TRÁNH:
-  + Quán nhỏ lẻ có thể đã đóng cửa
-  + Quán mới mở chưa ổn định
-  + Quán đã từng có tin đồn đóng cửa
-- searchQuery: Tên quán cụ thể + tên đường/quận để tìm trên Google Maps
-  - Tốt: "Phở Hòa Pasteur Quận 3", "Cơm Tấm Cali Nguyễn Trãi"
-  - Tránh: "Phở ngon quận 1" (chung chung)
-- description: Mô tả hấp dẫn về món/quán (1-2 câu)
-
-Trả về JSON array.`;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: exploreSchema,
-      },
-    });
-
-    const text = response.text;
-    if (!text) throw new Error("Empty response from Gemini");
-
-    const items: GeminiExploreItem[] = JSON.parse(text);
-    console.log(
-      "💡 [EXPLORE SUGGESTIONS]:",
-      items.map((s) => s.dishName),
-    );
-
-    return await hydrateResults(items, userLat, userLng);
-  } catch (error) {
-    console.error("❌ Explore Search Error:", error);
-    throw error;
+  if (rawPlaces.length === 0) {
+    console.log("⚠️ [EXPLORE] No places found");
+    return [];
   }
+
+  console.log(`🔍 [EXPLORE] Found ${rawPlaces.length} unique real places`);
+
+  // Filter out closed restaurants
+  const openPlaces = rawPlaces.filter(p => p.open_now !== false);
+  const placesToUse = openPlaces.length > 0 ? openPlaces : rawPlaces;
+
+  if (openPlaces.length === 0) {
+    console.warn(`⚠️ [EXPLORE] All restaurants appear closed, using all results`);
+  }
+
+  // Sort by tier priority (Tier 1 > Tier 2 > Tier 3 > No Tier) before AI matching
+  const sortedByQuality = placesToUse.sort((a, b) => {
+    const tierA = calculateTier(a.rating || 0, a.user_ratings_total || 0) || 99;
+    const tierB = calculateTier(b.rating || 0, b.user_ratings_total || 0) || 99;
+    if (tierA !== tierB) return tierA - tierB;
+    // If same tier, sort by rating
+    return (b.rating || 0) - (a.rating || 0);
+  });
+
+  // Step 3: AI matches real places with user intent
+  console.log("🧠 [EXPLORE] AI matching places with user intent...");
+  const matches = await matchPlacesWithIntent(keyword, sortedByQuality.slice(0, 25));
+
+  if (matches.length === 0) {
+    // Fallback: Return top places without AI matching
+    console.log("⚠️ [EXPLORE] AI matching failed, using raw places");
+    const rawResults = await hydrateRawPlaces(sortedByQuality.slice(0, 8), userLat, userLng, keyword);
+    // Filter by distance
+    const filteredResults = rawResults.filter(r => r.distance >= 0 && r.distance <= searchRadius);
+    console.log(`📍 [EXPLORE] Filtered to ${filteredResults.length} places within ${searchRadius}km`);
+    return filteredResults;
+  }
+
+  console.log(`✨ [EXPLORE] AI matched ${matches.length} places`);
+
+  // Step 4: Hydrate with photos and details
+  const hydratedResults = await hydrateMatchedPlaces(matches, placesToUse, userLat, userLng);
+  
+  // Step 5: Filter by distance to ensure results are within selected radius
+  const filteredResults = hydratedResults.filter(r => r.distance >= 0 && r.distance <= searchRadius);
+  console.log(`📍 [EXPLORE] Filtered to ${filteredResults.length} places within ${searchRadius}km`);
+  
+  return filteredResults;
 };
 
 // ========================
-// Search by Category
+// Search by Category (NEW LOGIC - Same as Dating tab)
 // ========================
 export const searchByCategory = async (
   category: CategoryItem,
   userLat: number,
   userLng: number,
+  searchRadius: number = 5
 ): Promise<ExploreResult[]> => {
   if (!API_KEY) {
     throw new Error("Chưa cấu hình Gemini API Key");
   }
 
-  console.log(
-    `📂 [EXPLORE] Category search: "${category.name}" - ${category.prompt}`,
-  );
+  console.log(`📂 [EXPLORE] Category search: "${category.name}" within ${searchRadius}km`);
 
-  const currentDate = new Date().toLocaleDateString("vi-VN", {
-    year: "numeric",
-    month: "long",
+  // Step 1: Generate keywords from category prompt
+  console.log("🧠 [EXPLORE] Generating keywords from category...");
+  const smartKeywords = await generateSearchKeywords(category.prompt);
+  console.log(`💡 [EXPLORE] Keywords: ${smartKeywords.join(", ")}`);
+
+  // Step 2: Search Track-Asia with multiple keywords
+  const radius = searchRadius * 1000;
+  console.log(`🌐 [EXPLORE] Searching real places...`);
+
+  const searchPromises = smartKeywords.map(kw =>
+    searchNearbyRestaurants(userLat, userLng, radius, kw)
+  );
+  const multiResults = await Promise.all(searchPromises);
+
+  // Flatten and deduplicate
+  const flatPlaces = multiResults.flat();
+  const uniqueMap = new Map();
+  flatPlaces.forEach(place => {
+    if (place?.place_id && !uniqueMap.has(place.place_id)) {
+      uniqueMap.set(place.place_id, place);
+    }
   });
 
-  const prompt = `Bạn là một "Food Soulmate" thấu hiểu tâm trạng và sành ăn tại TP.HCM.
-User đang tìm: ${category.prompt} (${category.name}).
-Tọa độ GPS hiện tại: ${userLat.toFixed(6)}, ${userLng.toFixed(6)} (TP.HCM).
-Thời điểm: ${currentDate}
+  const rawPlaces = Array.from(uniqueMap.values());
 
-NHIỆM VỤ: Gợi ý 5 quán/món ăn CỤ THỂ, PHÙ HỢP NHẤT.
-
-YÊU CẦU BẮT BUỘC (RẤT QUAN TRỌNG):
-- CHỈ gợi ý quán CHẮC CHẮN ĐANG HOẠT ĐỘNG tính đến ${currentDate}
-- Ưu tiên:
-  + Chuỗi nhà hàng lớn (ít khả năng đóng cửa)
-  + Quán hoạt động trên 5 năm, uy tín lâu đời
-  + Quán có nhiều chi nhánh
-  + Quán nổi tiếng được review nhiều trên Foody, Google Maps
-- TUYỆT ĐỐI TRÁNH:
-  + Quán nhỏ lẻ có thể đã đóng cửa
-  + Quán mới mở chưa ổn định
-- searchQuery: Tên quán cụ thể + tên đường/quận để tìm trên Google Maps
-  - Tốt: "Cafe The Workshop Quận 1", "Highlands Coffee Nguyễn Huệ"
-  - Tránh: "quán cafe quận 1" (chung chung)
-- Phù hợp với ngữ cảnh: "${category.name}"
-- Đa dạng loại hình (không lặp lại)
-- description: Mô tả hấp dẫn về món/quán (1-2 câu)
-
-Trả về JSON array.`;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: exploreSchema,
-      },
-    });
-
-    const text = response.text;
-    if (!text) throw new Error("Empty response from Gemini");
-
-    const items: GeminiExploreItem[] = JSON.parse(text);
-    console.log(
-      "💡 [CATEGORY SUGGESTIONS]:",
-      items.map((s) => s.dishName),
-    );
-
-    return await hydrateResults(items, userLat, userLng);
-  } catch (error) {
-    console.error("❌ Category Search Error:", error);
-    throw error;
+  if (rawPlaces.length === 0) {
+    console.log("⚠️ [EXPLORE] No places found for category");
+    return [];
   }
+
+  console.log(`🔍 [EXPLORE] Found ${rawPlaces.length} unique real places`);
+
+  // Filter out closed
+  const openPlaces = rawPlaces.filter(p => p.open_now !== false);
+  const placesToUse = openPlaces.length > 0 ? openPlaces : rawPlaces;
+
+  // Sort by tier priority before AI matching
+  const sortedByQuality = placesToUse.sort((a, b) => {
+    const tierA = calculateTier(a.rating || 0, a.user_ratings_total || 0) || 99;
+    const tierB = calculateTier(b.rating || 0, b.user_ratings_total || 0) || 99;
+    if (tierA !== tierB) return tierA - tierB;
+    return (b.rating || 0) - (a.rating || 0);
+  });
+
+  // Step 3: AI matches real places with category context
+  console.log("🧠 [EXPLORE] AI matching places with category context...");
+  const moodContext = `${category.name}: ${category.prompt}`;
+  const matches = await matchPlacesWithIntent(moodContext, sortedByQuality.slice(0, 25));
+
+  if (matches.length === 0) {
+    console.log("⚠️ [EXPLORE] AI matching failed, using raw places");
+    const rawResults = await hydrateRawPlaces(sortedByQuality.slice(0, 8), userLat, userLng, category.prompt);
+    // Filter by distance
+    const filteredResults = rawResults.filter(r => r.distance >= 0 && r.distance <= searchRadius);
+    console.log(`📍 [EXPLORE] Filtered to ${filteredResults.length} places within ${searchRadius}km`);
+    return filteredResults;
+  }
+
+  console.log(`✨ [EXPLORE] AI matched ${matches.length} places`);
+
+  // Step 4: Hydrate
+  const hydratedResults = await hydrateMatchedPlaces(matches, placesToUse, userLat, userLng);
+  
+  // Step 5: Filter by distance
+  const filteredResults = hydratedResults.filter(r => r.distance >= 0 && r.distance <= searchRadius);
+  console.log(`📍 [EXPLORE] Filtered to ${filteredResults.length} places within ${searchRadius}km`);
+  
+  return filteredResults;
 };
 
 // ========================
-// Hydrate Results with Real Data (same flow as foodService.ts)
+// Hydrate Matched Places (AI-matched results)
 // ========================
-const hydrateResults = async (
-  items: GeminiExploreItem[],
+const hydrateMatchedPlaces = async (
+  matches: GeminiMatchResult[],
+  originalPlaces: any[],
   userLat: number,
-  userLng: number,
+  userLng: number
 ): Promise<ExploreResult[]> => {
-  console.log("🚀 [HYDRATE] Processing results with Goong & Unsplash...");
+  console.log("🚀 [HYDRATE] Processing matched places...");
 
   const results = await Promise.all(
-    items.map(async (item, index): Promise<ExploreResult | null> => {
-      try {
-        // Parallel fetch: Location + Image (same as foodService)
-        const [place, imageUrl] = await Promise.all([
-          smartLocationSearch(item.searchQuery, userLat, userLng),
-          getUnsplashImage(item.imageKeyword),
-        ]);
-
-        // Generate pseudo rating (3.5 - 5.0)
-        const rating = Math.round((3.5 + Math.random() * 1.5) * 10) / 10;
-
-        if (!place) {
-          // Fallback without real location (same as foodService)
-          console.log(
-            `⚠️ Skipping precise search for "${item.dishName}". Using Fallback Mode.`,
-          );
-          return {
-            id: `explore-${index}-${Date.now()}`,
-            dishName: item.dishName,
-            restaurantName: item.restaurantName,
-            address: "Xem trên Google Maps",
-            lat: 0,
-            lng: 0,
-            distance: -1,
-            photoUrl: imageUrl,
-            rating,
-            priceRange: item.priceRange,
-            description: item.description,
-            placeId: "fallback",
-            googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.restaurantName)}`,
-          };
-        }
-
-        console.log(
-          `✅ [FOUND] "${place.name}" - Distance: ${place.distance?.toFixed(2)}km`,
-        );
-
-        return {
-          id: `explore-${index}-${Date.now()}`,
-          dishName: item.dishName,
-          restaurantName: place.name,
-          address: place.address,
-          lat: place.lat,
-          lng: place.lng,
-          distance: place.distance || 0,
-          photoUrl: imageUrl,
-          rating,
-          priceRange: item.priceRange,
-          description: item.description,
-          placeId: place.place_id,
-          googleMapsUrl: getMapsURL(place.lat, place.lng, place.name),
-        };
-      } catch (error) {
-        console.error(`❌ Error hydrating item ${index}:`, error);
+    matches.map(async (match, index): Promise<ExploreResult | null> => {
+      const originalPlace = originalPlaces.find(p => p.place_id === match.placeId);
+      if (!originalPlace) {
+        console.warn(`⚠️ [HYDRATE] Place ${match.placeId} not found in original results`);
         return null;
       }
-    }),
+
+      // Get photo
+      let photoUrl: string | undefined;
+
+      try {
+        const details = await getPlaceDetail(originalPlace.place_id);
+        if (details?.photos?.length > 0) {
+          const rawUrl = details.photos[0].image || details.photos[0].thumbnail;
+          photoUrl = getHighQualityUrl(rawUrl);
+          console.log(`📸 Found photo for: "${originalPlace.name}"`);
+        } else if (details?.menu?.images?.length > 0) {
+          photoUrl = details.menu.images[0];
+        }
+      } catch (err) {
+        console.warn("⚠️ Error fetching place details:", err);
+      }
+
+      if (!photoUrl && originalPlace.thumbnail) {
+        photoUrl = originalPlace.thumbnail;
+      }
+
+      if (!photoUrl) {
+        photoUrl = await getUnsplashImage(match.dishRecommendation);
+      }
+
+      const lat = originalPlace.geometry?.location?.lat || 0;
+      const lng = originalPlace.geometry?.location?.lng || 0;
+
+      return {
+        id: `explore-${index}-${originalPlace.place_id}`,
+        dishName: match.dishRecommendation,
+        restaurantName: originalPlace.name,
+        address: originalPlace.vicinity || originalPlace.description || "Địa chỉ chưa xác định",
+        lat,
+        lng,
+        distance: lat && lng ? parseFloat(calculateDistance(userLat, userLng, lat, lng)) : 0,
+        photoUrl: photoUrl || "",
+        rating: originalPlace.rating || 0,
+        priceRange: match.priceRange,
+        description: match.description,
+        placeId: originalPlace.place_id,
+        googleMapsUrl: getMapsURL(lat, lng, originalPlace.name),
+        openNow: originalPlace.open_now,
+        reviewCount: originalPlace.user_ratings_total,
+        tier: calculateTier(originalPlace.rating || 0, originalPlace.user_ratings_total || 0),
+      };
+    })
   );
 
   const validResults = results.filter((r): r is ExploreResult => r !== null);
-  console.log(`✅ [HYDRATE] Done. Found ${validResults.length} places.`);
+  console.log(`✅ [HYDRATE] Done. ${validResults.length} valid results.`);
+  return validResults;
+};
 
+// ========================
+// Hydrate Raw Places (Fallback when AI matching fails)
+// ========================
+const hydrateRawPlaces = async (
+  places: any[],
+  userLat: number,
+  userLng: number,
+  searchTerm: string
+): Promise<ExploreResult[]> => {
+  console.log("🚀 [HYDRATE] Processing raw places as fallback...");
+
+  const results = await Promise.all(
+    places.map(async (place, index): Promise<ExploreResult | null> => {
+      try {
+        let photoUrl: string | undefined;
+
+        try {
+          const details = await getPlaceDetail(place.place_id);
+          if (details?.photos?.length > 0) {
+            const rawUrl = details.photos[0].image || details.photos[0].thumbnail;
+            photoUrl = getHighQualityUrl(rawUrl);
+          }
+        } catch (err) {
+          // Ignore
+        }
+
+        if (!photoUrl && place.thumbnail) {
+          photoUrl = place.thumbnail;
+        }
+
+        if (!photoUrl) {
+          photoUrl = await getUnsplashImage(searchTerm);
+        }
+
+        const lat = place.geometry?.location?.lat || 0;
+        const lng = place.geometry?.location?.lng || 0;
+
+        return {
+          id: `explore-${index}-${place.place_id}`,
+          dishName: place.name,
+          restaurantName: place.name,
+          address: place.vicinity || place.description || "Địa chỉ chưa xác định",
+          lat,
+          lng,
+          distance: lat && lng ? parseFloat(calculateDistance(userLat, userLng, lat, lng)) : 0,
+          photoUrl: photoUrl || "",
+          rating: place.rating || 0,
+          priceRange: "Tùy món",
+          description: `Quán ${place.name} được đánh giá ${place.rating || "N/A"} sao`,
+          placeId: place.place_id,
+          googleMapsUrl: getMapsURL(lat, lng, place.name),
+          openNow: place.open_now,
+          reviewCount: place.user_ratings_total,
+          tier: calculateTier(place.rating || 0, place.user_ratings_total || 0),
+        };
+      } catch (error) {
+        console.error(`❌ [HYDRATE] Error processing place ${index}:`, error);
+        return null;
+      }
+    })
+  );
+
+  const validResults = results.filter((r): r is ExploreResult => r !== null);
+  console.log(`✅ [HYDRATE] Done. ${validResults.length} raw results.`);
   return validResults;
 };

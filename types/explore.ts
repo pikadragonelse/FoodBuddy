@@ -16,6 +16,11 @@ export interface ExploreResult {
   priceRange: string;
   description: string;
   placeId: string;
+  googleMapsUrl: string;
+  openNow?: boolean;
+  reviewCount?: number;
+  /** Tier: 1 = Huyền Thoại, 2 = Hidden Gem, 3 = An Toàn, undefined = Không tier */
+  tier?: 1 | 2 | 3;
 }
 
 /** Category item cho explore */

@@ -1,34 +1,39 @@
 import CompactFoodCard from "@/components/CompactFoodCard";
 import {
-  HeroSection,
-  SelectedTagsBar,
-  SkeletonLoader,
-  TagSection,
+    HeroSection,
+    SelectedTagsBar,
+    SkeletonLoader,
+    TagSection,
 } from "@/components/explore";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
-  BUDGET_CATEGORIES,
-  CategoryItem,
-  ExploreResult,
-  MEAL_CATEGORIES,
-  MOOD_CATEGORIES,
-  OCCASION_CATEGORIES,
-  searchByCategory,
-  searchByKeyword,
+    BUDGET_CATEGORIES,
+    CategoryItem,
+    ExploreResult,
+    MEAL_CATEGORIES,
+    MOOD_CATEGORIES,
+    OCCASION_CATEGORIES,
+    searchByCategory,
+    searchByKeyword,
 } from "@/services/exploreService";
 import { exploreStyles as styles } from "@/styles/exploreStyles";
-import { getCurrentLocation } from "@/utils/geoUtils";
+import { getAddressFromCoords, getCoordsFromAddress, getCurrentLocation } from "@/utils/geoUtils";
 import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-  FlatList,
-  Keyboard,
-  ScrollView,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    Keyboard,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -49,6 +54,19 @@ export default function ExploreScreen() {
     lat: number;
     lng: number;
   } | null>(null);
+  const [userAddress, setUserAddress] = useState<string>("");
+  const [searchRadius, setSearchRadius] = useState(5); // Default 5km
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [lastSearchContext, setLastSearchContext] = useState<{
+    type: 'keyword' | 'category';
+    keyword?: string;
+    category?: CategoryItem;
+  } | null>(null);
+
+  // Location modal state
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [manualAddress, setManualAddress] = useState("");
+  const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
 
   // Get all categories
   const ALL_CATEGORIES = [
@@ -65,17 +83,48 @@ export default function ExploreScreen() {
 
   // Get user location on mount
   useEffect(() => {
-    const getLocation = async () => {
+    initializeLocation();
+  }, []);
+
+  const initializeLocation = async () => {
+    try {
       const coords = await getCurrentLocation();
       if (coords) {
         setUserCoords({ lat: coords.latitude, lng: coords.longitude });
+        const address = await getAddressFromCoords(coords.latitude, coords.longitude);
+        setUserAddress(address);
       } else {
         // Default to HCMC center
         setUserCoords({ lat: 10.7769, lng: 106.7009 });
+        setUserAddress("TP. Hồ Chí Minh");
       }
-    };
-    getLocation();
-  }, []);
+    } catch (error) {
+      console.error("Failed to get location:", error);
+      setUserCoords({ lat: 10.7769, lng: 106.7009 });
+      setUserAddress("TP. Hồ Chí Minh");
+    }
+  };
+
+  const handleUpdateLocation = async () => {
+    if (!manualAddress.trim()) return;
+
+    setIsUpdatingLocation(true);
+    try {
+      const coords = await getCoordsFromAddress(manualAddress);
+      if (coords) {
+        setUserCoords({ lat: coords.latitude, lng: coords.longitude });
+        setUserAddress(manualAddress);
+        setShowLocationModal(false);
+        setManualAddress("");
+      } else {
+        Alert.alert("Không tìm thấy", "Không tìm thấy địa chỉ này. Vui lòng thử lại cụ thể hơn.");
+      }
+    } catch (e) {
+      Alert.alert("Lỗi", "Không thể cập nhật vị trí.");
+    } finally {
+      setIsUpdatingLocation(false);
+    }
+  };
 
   // Auto search if query param is provided
   useEffect(() => {
@@ -98,9 +147,11 @@ export default function ExploreScreen() {
       const data = await searchByKeyword(
         searchTerm,
         userCoords.lat,
-        userCoords.lng
+        userCoords.lng,
+        searchRadius
       );
       setResults(data);
+      setLastSearchContext({ type: 'keyword', keyword: searchTerm });
     } catch (error) {
       console.error("Search error:", error);
       setResults([]);
@@ -163,9 +214,11 @@ export default function ExploreScreen() {
       const data = await searchByCategory(
         virtualCategory,
         userCoords.lat,
-        userCoords.lng
+        userCoords.lng,
+        searchRadius
       );
       setResults(data);
+      setLastSearchContext({ type: 'category', category: virtualCategory });
     } catch (error) {
       console.error("Tag search error:", error);
       setResults([]);
@@ -179,6 +232,44 @@ export default function ExploreScreen() {
     setResults([]);
     setHasSearched(false);
     setSelectedTags(new Set());
+    setLastSearchContext(null);
+  };
+
+  const handleLoadMore = async () => {
+    if (!userCoords || !lastSearchContext || isLoadingMore) return;
+
+    setIsLoadingMore(true);
+    try {
+      let newResults: ExploreResult[] = [];
+      
+      if (lastSearchContext.type === 'keyword' && lastSearchContext.keyword) {
+        newResults = await searchByKeyword(
+          lastSearchContext.keyword,
+          userCoords.lat,
+          userCoords.lng,
+          searchRadius
+        );
+      } else if (lastSearchContext.type === 'category' && lastSearchContext.category) {
+        newResults = await searchByCategory(
+          lastSearchContext.category,
+          userCoords.lat,
+          userCoords.lng,
+          searchRadius
+        );
+      }
+
+      // Filter out duplicates and append new results
+      const existingIds = new Set(results.map(r => r.placeId));
+      const uniqueNewResults = newResults.filter(r => !existingIds.has(r.placeId));
+      
+      if (uniqueNewResults.length > 0) {
+        setResults(prev => [...prev, ...uniqueNewResults]);
+      }
+    } catch (error) {
+      console.error("Load more error:", error);
+    } finally {
+      setIsLoadingMore(false);
+    }
   };
 
   const renderResultItem = ({ item }: { item: ExploreResult }) => (
@@ -198,6 +289,43 @@ export default function ExploreScreen() {
         <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
           Tìm món ngon quanh bạn 📍
         </Text>
+        
+        {/* Location Button */}
+        <TouchableOpacity
+          onPress={() => setShowLocationModal(true)}
+          activeOpacity={0.7}
+          style={[
+            styles.locationBtn,
+            {
+              backgroundColor: colorScheme === "dark" ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
+              borderColor: colorScheme === "dark" ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)",
+            }
+          ]}
+        >
+          <Text
+            style={[
+              styles.locationText,
+              { color: colorScheme === "dark" ? "#4ade80" : "#15803d" }
+            ]}
+          >
+            📍 {userAddress || "Đang lấy vị trí..."}
+          </Text>
+          <View
+            style={[
+              styles.locationChangeBtn,
+              { backgroundColor: colorScheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF" }
+            ]}
+          >
+            <Text
+              style={[
+                styles.locationChangeBtnText,
+                { color: colorScheme === "dark" ? "#4ade80" : "#15803d" }
+              ]}
+            >
+              ĐỔI
+            </Text>
+          </View>
+        </TouchableOpacity>
       </View>
 
       {/* Search Bar */}
@@ -251,6 +379,55 @@ export default function ExploreScreen() {
         theme={theme}
       />
 
+      {/* Distance Filter */}
+      {!hasSearched && (
+        <View style={styles.distanceSection}>
+          <Text style={[styles.distanceTitle, { color: theme.text }]}>
+            📍 Khoảng cách tìm kiếm
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.distanceScroll}
+          >
+            {[2, 5, 10, 15, 20].map((km) => {
+              const isSelected = searchRadius === km;
+              return (
+                <TouchableOpacity
+                  key={km}
+                  onPress={() => setSearchRadius(km)}
+                  activeOpacity={0.7}
+                  style={[
+                    styles.distancePill,
+                    {
+                      backgroundColor: isSelected
+                        ? (colorScheme === "dark" ? "#FFFFFF" : "#1F2937")
+                        : (colorScheme === "dark" ? "#2A2D2E" : "#FFFFFF"),
+                      borderColor: isSelected
+                        ? (colorScheme === "dark" ? "#FFFFFF" : "#1F2937")
+                        : (colorScheme === "dark" ? "#3A3D3E" : "#E5E7EB"),
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.distancePillText,
+                      {
+                        color: isSelected
+                          ? (colorScheme === "dark" ? "#000000" : "#FFFFFF")
+                          : theme.textSecondary,
+                      },
+                    ]}
+                  >
+                    {km}km
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
       {/* Content */}
       {isLoading ? (
         <SkeletonLoader theme={theme} />
@@ -260,6 +437,8 @@ export default function ExploreScreen() {
           selectedCategories={selectedCategories}
           searchQuery={searchQuery}
           onClear={handleClearSearch}
+          onLoadMore={handleLoadMore}
+          isLoadingMore={isLoadingMore}
           theme={theme}
           renderItem={renderResultItem}
         />
@@ -271,6 +450,92 @@ export default function ExploreScreen() {
           colorScheme={colorScheme}
         />
       )}
+
+      {/* Location Modal */}
+      <Modal
+        visible={showLocationModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowLocationModal(false)}
+      >
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
+        >
+          <View style={styles.locationModalOverlay}>
+            <View
+              style={[
+                styles.locationModalContent,
+                { backgroundColor: theme.background }
+              ]}
+            >
+              <View style={styles.locationModalHeader}>
+                <Text style={[styles.locationModalTitle, { color: theme.text }]}>
+                  Chọn vị trí của bạn 📍
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setShowLocationModal(false)}
+                  style={styles.locationModalCloseBtn}
+                >
+                  <Text style={[styles.locationModalCloseText, { color: theme.textSecondary }]}>
+                    ✕
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={[styles.locationModalLabel, { color: theme.textSecondary }]}>
+                Nhập địa chỉ bạn muốn tìm kiếm xung quanh:
+              </Text>
+              <TextInput
+                value={manualAddress}
+                onChangeText={setManualAddress}
+                placeholder="VD: 123 Nguyễn Huệ, Quận 1, TP.HCM"
+                placeholderTextColor={colorScheme === "dark" ? "#666" : "#999"}
+                style={[
+                  styles.locationModalInput,
+                  {
+                    backgroundColor: theme.surfaceSecondary,
+                    color: theme.text
+                  }
+                ]}
+                autoFocus={true}
+                onSubmitEditing={handleUpdateLocation}
+              />
+
+              <TouchableOpacity
+                onPress={handleUpdateLocation}
+                disabled={isUpdatingLocation || !manualAddress.trim()}
+                style={[
+                  styles.locationModalSubmitBtn,
+                  {
+                    backgroundColor: isUpdatingLocation || !manualAddress.trim()
+                      ? (colorScheme === "dark" ? "#374151" : "#D1D5DB")
+                      : theme.tint
+                  }
+                ]}
+              >
+                {isUpdatingLocation ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.locationModalSubmitText}>Cập nhật vị trí</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  initializeLocation();
+                  setShowLocationModal(false);
+                }}
+                style={styles.locationModalGpsBtn}
+              >
+                <Text style={[styles.locationModalGpsText, { color: theme.tint }]}>
+                  📍 Sử dụng GPS hiện tại
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -283,6 +548,8 @@ interface ResultsViewProps {
   selectedCategories: CategoryItem[];
   searchQuery: string;
   onClear: () => void;
+  onLoadMore: () => void;
+  isLoadingMore: boolean;
   theme: typeof Colors.light;
   renderItem: ({ item }: { item: ExploreResult }) => React.JSX.Element;
 }
@@ -292,6 +559,8 @@ const ResultsView = ({
   selectedCategories,
   searchQuery,
   onClear,
+  onLoadMore,
+  isLoadingMore,
   theme,
   renderItem,
 }: ResultsViewProps) => (
@@ -314,6 +583,26 @@ const ResultsView = ({
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.resultsList}
         showsVerticalScrollIndicator={false}
+        ListFooterComponent={
+          <TouchableOpacity
+            style={[
+              styles.loadMoreBtn,
+              { 
+                backgroundColor: theme.tint,
+                opacity: isLoadingMore ? 0.7 : 1 
+              }
+            ]}
+            onPress={onLoadMore}
+            disabled={isLoadingMore}
+            activeOpacity={0.8}
+          >
+            {isLoadingMore ? (
+              <Text style={styles.loadMoreText}>Đang tìm thêm... 🔍</Text>
+            ) : (
+              <Text style={styles.loadMoreText}>✨ Gợi ý thêm món khác</Text>
+            )}
+          </TouchableOpacity>
+        }
       />
     ) : (
       <View style={styles.emptyState}>
