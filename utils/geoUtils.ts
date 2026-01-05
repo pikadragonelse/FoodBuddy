@@ -21,15 +21,40 @@ export const getCurrentLocation = async (): Promise<Coordinates | null> => {
       return null;
     }
 
-    // Get current position
-    const location = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    try {
+      // 1. Try to get fresh location (with 5s manual timeout)
+      const locationPromise = Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
 
-    return {
-      latitude: location.coords.latitude,
-      longitude: location.coords.longitude,
-    };
+      // Manual timeout promise
+      const timeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error("Location timeout")), 5000)
+      );
+
+      // @ts-ignore: Promise.race returns LocationObject
+      const location = await Promise.race([locationPromise, timeoutPromise]);
+
+      return {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+    } catch (error) {
+      console.warn('⚠️ Getting fresh location failed/timeout, trying cached location...');
+      
+      // 2. Fallback to last known position (Cached)
+      const lastLocation = await Location.getLastKnownPositionAsync();
+      
+      if (lastLocation) {
+        console.log('✅ Using cached location');
+        return {
+          latitude: lastLocation.coords.latitude,
+          longitude: lastLocation.coords.longitude,
+        };
+      }
+      
+      throw error; // Re-throw if no cache available
+    }
   } catch (error) {
     console.error('Error getting location:', error);
     return null;

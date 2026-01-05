@@ -12,6 +12,7 @@ export interface SmartFoodSuggestion {
   dishName: string; // The recommendation from AI
   reason: string;
   suggestedActivity: string;
+  conversationStarter?: string; // New field
 
   // From Google
   restaurant: string;
@@ -32,6 +33,21 @@ export interface SmartFoodSuggestion {
     tiktok: string;
   };
 }
+
+// Helper: Calculate Quality Tier (1 is best)
+const calculateTier = (rating: number, reviewCount: number): number => {
+  // Tier 1: Huyền thoại (Ngon & Nổi tiếng)
+  if (rating >= 4.3 && reviewCount >= 500) return 1;
+  
+  // Tier 2: Hidden Gem (Ngon xuất sắc nhưng ít người biết hơn)
+  if (rating >= 4.5 && reviewCount >= 50) return 2;
+  
+  // Tier 3: Uy tín (Ăn được, đông khách)
+  if (rating >= 4.0 && reviewCount >= 100) return 3;
+  
+  // Tier 4: Còn lại
+  return 4;
+};
 
 // ========================
 // SMART FLOW
@@ -121,10 +137,24 @@ export const getSmartFoodSuggestions = async (
   const moodContext = `${tags.join(', ')} `;
   console.log(`🧠 [SMART FLOW] Asking Gemini to match places with mood: "${moodContext}"`);
 
-  // Shuffle to avoid ALWAYS picking the same top results from Track-Asia
-  const shuffledPlaces = placesToUse.sort(() => 0.5 - Math.random());
+  // 3a. Prioritize High Quality Places
+  // Sort by Tier (1 -> 4) then Rating (desc)
+  const sortedByQuality = placesToUse.sort((a, b) => {
+    const tierA = calculateTier(a.rating || 0, a.user_ratings_total || 0);
+    const tierB = calculateTier(b.rating || 0, b.user_ratings_total || 0);
+    
+    if (tierA !== tierB) return tierA - tierB; // Lower tier is better
+    return (b.rating || 0) - (a.rating || 0); // Higher rating is better
+  });
 
-  const geminiMatches = await matchPlacesWithMood(moodContext, shuffledPlaces.slice(0, 25).map(p => ({
+  // 3b. Smart Shuffle
+  // Take top 40 best places to ensure quality, but shuffle them to ensure variety
+  const topQualityPool = sortedByQuality.slice(0, 40);
+  const shuffledTopPlaces = topQualityPool.sort(() => 0.5 - Math.random());
+
+  console.log(`🏆 [SMART FLOW] Selected top ${topQualityPool.length} quality places for Gemini processing.`);
+
+  const geminiMatches = await matchPlacesWithMood(moodContext, shuffledTopPlaces.slice(0, 25).map(p => ({
     ...p,
     vicinity: p.vicinity || p.description || p.formatted_address
   })));
@@ -190,6 +220,7 @@ export const getSmartFoodSuggestions = async (
       dishName: match.dishRecommendation,
       reason: match.moodDescription,
       suggestedActivity: match.suggestedActivity,
+      conversationStarter: match.conversationStarter,
       restaurant: originalPlace.name,
       address: originalPlace.vicinity || originalPlace.description || originalPlace.formatted_address || "Địa chỉ chưa xác định",
       lat: originalPlace.geometry.location.lat,

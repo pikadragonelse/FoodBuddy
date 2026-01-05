@@ -18,6 +18,7 @@ export interface GeminiMatchResult {
   moodDescription: string; // Mô tả hương vị 'storytelling' (1-2 câu)
   suggestedActivity: string; // Hoạt động sau khi ăn
   dishRecommendation: string; // Món ăn signature AI gợi ý dựa trên menu quán
+  conversationStarter: string; // Topic trò chuyện
 }
 
 // Schema cho structured output
@@ -41,7 +42,11 @@ const matchSchema = {
       },
       suggestedActivity: {
         type: Type.STRING,
-        description: "Gợi ý hoạt động chill chill sau khi ăn xong (1 câu).",
+        description: "Gợi ý 1-2 địa điểm CỤ THỂ hoặc hoạt động tiếp theo phù hợp mood (VD: Tên công viên, hồ, rạp phim, khu vui chơi gần đó).",
+      },
+      conversationStarter: {
+        type: Type.STRING,
+        description: "Một câu hỏi thảo luận vui, thú vị hoặc 'thả thính' liên quan đến món ăn/quán này để 2 người dễ bắt chuyện (Ice breaker).",
       },
     },
     required: [
@@ -49,6 +54,7 @@ const matchSchema = {
       "dishRecommendation",
       "moodDescription",
       "suggestedActivity",
+      "conversationStarter",
     ],
   },
 };
@@ -138,7 +144,9 @@ NHIỆM VỤ:
    - TRÁNH TUYỆT ĐỐI: Gợi ý chung chung như "Yến sào", "Chè hạt sen" nếu quán không bán.
    - Nếu quán là Cafe: Gợi ý đồ uống signature (Cà phê trứng, Trà vải...).
 
-3. Viết mô tả hương vị lôi cuốn (moodDescription) và gợi ý hoạt động sau đó.
+3. Viết mô tả hương vị lôi cuốn (moodDescription).
+4. suggestedActivity: Gợi ý ĐỊA ĐIỂM CỤ THỂ để đi tiếp (Công viên X, Hồ Y, Rạp phim Z, Phố đi bộ W). Đừng chỉ nói 'đi dạo' chung chung. Nếu không biết địa danh cụ thể, hãy gợi ý loại hình cụ thể (Bar acoustic, cafe rooftop...).
+5. conversationStarter: Một câu chủ đề trò chuyện (Ice breaker) thú vị, hài hước hoặc tinh tế liên quan đến món ăn này. (VD: 'Cậu có tin vào tình yêu sét đánh hay để tớ gọi thêm dĩa nữa?', 'Team ăn phở có hành hay không hành?').
 
 PHẢI TRẢ VỀ JSON ARRAY.`;
 

@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import React from 'react';
-import { Text, TouchableOpacity } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { openGrabSearch } from '../utils/grabLinker';
 
 interface GrabButtonProps {
@@ -26,7 +26,7 @@ export default function GrabButton({ keyword, restaurantName }: GrabButtonProps)
         <TouchableOpacity
             onPress={handlePress}
             activeOpacity={0.8}
-            className="bg-[#00B14F] rounded-xl px-6 py-4 flex-row items-center justify-center shadow-lg"
+            className="bg-[#00B14F] w-full rounded-xl px-4 py-4 flex-row items-center shadow-lg"
             style={{
                 shadowColor: '#00B14F',
                 shadowOffset: { width: 0, height: 4 },
@@ -35,10 +35,13 @@ export default function GrabButton({ keyword, restaurantName }: GrabButtonProps)
                 elevation: 8,
             }}
         >
-            <Feather name="external-link" size={20} color="white" style={{ marginRight: 8 }} />
-            <Text className="text-white font-semibold text-base">
+            <View style={{ width: 30, alignItems: 'center' }}>
+                <Feather name="external-link" size={20} color="white" />
+            </View>
+            <Text className="flex-1 text-center text-white font-semibold text-base" numberOfLines={1} adjustsFontSizeToFit>
                 Đặt món trên Grab
             </Text>
+            <View style={{ width: 30 }} />
         </TouchableOpacity>
     );
 }

@@ -3,7 +3,7 @@
 // ========================
 export const API_CONFIG = {
   /** Gemini model để dùng cho AI features */
-  GEMINI_MODEL: "gemini-2.5-flash-lite",
+  GEMINI_MODEL: "gemini-2.5-flash",
   
   /** Goong API base URL */
   GOONG_BASE_URL: "https://rsapi.goong.io",
