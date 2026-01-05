@@ -1,15 +1,15 @@
 ﻿import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    Modal,
-    ScrollView,
-    StatusBar,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -23,8 +23,8 @@ import TikTokButton from "@/components/TikTokButton";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
-    getSmartFoodSuggestions,
-    SmartFoodSuggestion,
+  getSmartFoodSuggestions,
+  SmartFoodSuggestion,
 } from "@/services/foodService";
 import { getAddressFromCoords, getCoordsFromAddress, getCurrentLocation } from "@/utils/geoUtils";
 
@@ -39,18 +39,17 @@ interface UserLocation {
   address: string;
 }
 
-import { Scenario, SCENARIOS } from "@/constants/tagCategories";
+import { DATING_CATEGORIES, TagCategory, TagItem } from "@/constants/tagCategories";
 
 // ========================
 // Fun Loading Quotes
 // ========================
 const LOADING_QUOTES = [
-  "Đang hỏi thổ địa khu này... 📞",
-  "Đang lướt TikTok tìm review... 💃",
-  "Đang nếm thử nước dùng... 🍜",
-  "Đang tính calo (đùa thôi, ăn đi)... 🍔",
-  "Đang check ví tiền của bạn... 💸",
-  "Đang tìm quán có máy lạnh mát rượi... ❄️",
+  "💖 Cupid đang ngắm bắn...",
+  "🌹 Đang tìm quán lãng mạn nhất...",
+  "🏹 Cupid đang check menu...",
+  "🥂 FoodBuddy đang đặt bàn...",
+  "👀 Đang tìm góc quán chill cho 2 bạn...",
 ];
 
 const formatDistance = (km: number): string => {
@@ -71,16 +70,15 @@ export default function DatingScreen() {
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
 
   // Location Edit State
+  // State quản lý tags đã chọn: { categoryId: [tagValue1, tagValue2] }
+  const [selectedTags, setSelectedTags] = useState<Record<string, string[]>>({});
+  
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [manualAddress, setManualAddress] = useState("");
   const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
-  const [selectedScenario, setSelectedScenario] = useState<Scenario | null>(
-    null,
-  );
+  
   const [suggestions, setSuggestions] = useState<SmartFoodSuggestion[]>([]);
-  const [matchedItem, setMatchedItem] = useState<SmartFoodSuggestion | null>(
-    null,
-  );
+  const [matchedItem, setMatchedItem] = useState<SmartFoodSuggestion | null>(null);
   const [loadingQuote, setLoadingQuote] = useState(LOADING_QUOTES[0]);
 
   useEffect(() => {
@@ -99,6 +97,35 @@ export default function DatingScreen() {
     }
     return () => clearInterval(interval);
   }, [stage]);
+
+  // Tag Selection Logic
+  const handleTagPress = (category: TagCategory, tag: TagItem) => {
+    setSelectedTags((prev) => {
+      const currentTags = prev[category.id] || [];
+      const isSelected = currentTags.includes(tag.value);
+      
+      let newTags: string[];
+      
+      if (category.singleSelect) {
+        // Toggle: nếu chọn lại cái đang chọn -> tắt, ngược lại chọn cái mới
+        newTags = isSelected ? [] : [tag.value];
+      } else {
+        // Multi select
+        newTags = isSelected 
+          ? currentTags.filter(t => t !== tag.value) // Remove
+          : [...currentTags, tag.value]; // Add
+      }
+
+      return {
+        ...prev,
+        [category.id]: newTags
+      };
+    });
+  };
+
+  const isTagSelected = (categoryId: string, tagValue: string) => {
+    return selectedTags[categoryId]?.includes(tagValue);
+  };
 
   const initializeLocation = async () => {
     try {
@@ -150,8 +177,11 @@ export default function DatingScreen() {
 
 
   const handleSearch = async (forceRefresh = false) => {
-    if (!selectedScenario) {
-      Alert.alert("Oops!", 'Chọn 1 kịch bản để bắt đầu "Blind Date" nhé! 🤔');
+    // Collect all selected tags
+    const allSelectedValues = Object.values(selectedTags).flat();
+
+    if (allSelectedValues.length === 0) {
+      Alert.alert("Chưa chọn gì cả", 'Hãy chọn ít nhất 1 tag (Tâm trạng, Mối quan hệ...) để Cupid biết bạn muốn gì nhé! 🤔');
       return;
     }
 
@@ -177,7 +207,7 @@ export default function DatingScreen() {
         userLocation.address,
         userLocation.lat,
         userLocation.lng,
-        [selectedScenario.title, selectedScenario.description],
+        allSelectedValues,
         forceRefresh, // Passing forceRefresh here
         searchRadius // Pass selected radius
       );
@@ -187,7 +217,7 @@ export default function DatingScreen() {
     } catch (error: any) {
       console.error("Search error:", error);
       Alert.alert(
-        "Lỗi 🤖",
+        "Lỗi 💔",
         error.message || "Không thể tìm quán. Thử lại sau nhé!",
       );
       setStage("input");
@@ -210,144 +240,155 @@ export default function DatingScreen() {
       {stage === "input" && (
         <View className="flex-1">
           <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+            {/* Header Title & Description */}
             <View className="px-6 pt-8 pb-4">
               <Text 
-                className="text-4xl font-bold mb-2"
+                className="text-3xl font-bold mb-2"
                 style={{ color: theme.text }}
               >
-                Food Blind Date 🫣
+                Food Blind Date 💘
               </Text>
               <Text 
-                className="text-lg mb-4"
+                className="text-base leading-6"
                 style={{ color: theme.textSecondary }}
               >
-                Chọn tâm trạng, AI sẽ dẫn lối...
+                Chọn phong cách hẹn hò, Cupid sẽ tìm quán phù hợp cho bạn!
               </Text>
-              <TouchableOpacity
-                onPress={() => setShowLocationModal(true)}
-                activeOpacity={0.7}
-                className="px-4 py-2 rounded-full self-start flex-row items-center border"
-                style={{ 
-                  backgroundColor: isDark ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
-                  borderColor: isDark ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)"
-                }}
-              >
-                <Text 
-                  className="font-bold mr-2 text-sm"
-                  style={{ color: isDark ? "#4ade80" : "#15803d" }}
+            </View>
+
+            {/* Location & Distance Section */}
+            <View className="px-6 pb-6">
+                 {/* Location Bar */}
+                 <TouchableOpacity
+                  onPress={() => setShowLocationModal(true)}
+                  activeOpacity={0.7}
+                  className="mb-6 px-4 py-3 rounded-2xl flex-row items-center border"
+                  style={{ 
+                    backgroundColor: isDark ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
+                    borderColor: isDark ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)"
+                  }}
                 >
-                  📍 {userLocation?.address || "Đang lấy vị trí..."}
-                </Text>
-                <View 
-                  className="px-2 py-0.5 rounded-full"
-                  style={{ backgroundColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF" }}
-                >
-                  <Text 
-                    className="font-bold text-[10px]"
-                    style={{ color: isDark ? "#4ade80" : "#15803d" }}
+                  <View className="flex-1">
+                    <Text className="text-xs font-bold uppercase mb-1" style={{ color: isDark ? "#4ade80" : "#15803d" }}>
+                      Vị trí tìm kiếm
+                    </Text>
+                    <Text 
+                      className="font-bold text-base"
+                      numberOfLines={1}
+                      style={{ color: theme.text }}
+                    >
+                      📍 {userLocation?.address || "Đang lấy vị trí..."}
+                    </Text>
+                  </View>
+                  <View 
+                    className="ml-2 px-3 py-1.5 rounded-full"
+                    style={{ backgroundColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF" }}
                   >
-                    ĐỔI
+                    <Text 
+                      className="font-bold text-xs"
+                      style={{ color: isDark ? "#4ade80" : "#15803d" }}
+                    >
+                      ĐỔI
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                {/* Distance Selector (Moved Up) */}
+                <View>
+                  <Text 
+                    className="text-sm font-bold mb-3 uppercase tracking-wider"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    Khoảng cách: {searchRadius}km
                   </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    className="flex-row"
+                  >
+                    {[2, 5, 10, 15, 20].map((km) => {
+                      const isSelected = searchRadius === km;
+                      return (
+                        <TouchableOpacity
+                          key={km}
+                          onPress={() => setSearchRadius(km)}
+                          activeOpacity={0.7}
+                          className="mr-3 px-5 py-2.5 rounded-full border"
+                          style={{
+                            backgroundColor: isSelected 
+                              ? (isDark ? "#FFFFFF" : "#1F2937") 
+                              : (isDark ? "#2A2D2E" : "#FFFFFF"),
+                            borderColor: isSelected 
+                              ? (isDark ? "#FFFFFF" : "#1F2937") 
+                              : (isDark ? "#3A3D3E" : "#E5E7EB"),
+                          }}
+                        >
+                          <Text
+                            className="font-bold text-sm"
+                            style={{ color: isSelected ? (isDark ? "#000000" : "#FFFFFF") : theme.textSecondary }}
+                          >
+                            {km}km
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
-              </TouchableOpacity>
             </View>
 
-            <View className="px-6 pb-32">
-              <Text 
-                className="text-xl font-bold mb-4"
-                style={{ color: theme.text }}
-              >
-                Bạn đang thế nào?
-              </Text>
-              <View className="gap-3">
-                {SCENARIOS.map((scenario) => {
-                  const isSelected = selectedScenario?.id === scenario.id;
-                  return (
-                    <TouchableOpacity
-                      key={scenario.id}
-                      onPress={() =>
-                        setSelectedScenario(isSelected ? null : scenario)
-                      }
-                      activeOpacity={0.7}
-                      className="flex-row items-center p-4 rounded-2xl border-2"
-                      style={{
-                        borderColor: isSelected ? "#FF6B00" : (isDark ? "#3A3D3E" : "#F3F4F6"),
-                        backgroundColor: isSelected 
-                          ? (isDark ? "rgba(255, 107, 0, 0.1)" : "#FFF7ED") 
-                          : (isDark ? "#2A2D2E" : "#FFFFFF")
-                      }}
+            {/* Tag Categories */}
+            <View className="pb-32">
+              {DATING_CATEGORIES.map((category) => (
+                <View key={category.id} className="mb-8 px-6">
+                  <View className="flex-row items-baseline mb-3">
+                    <Text 
+                      className="text-xl font-bold mr-2"
+                      style={{ color: theme.text }}
                     >
-                      <View 
-                        className="w-12 h-12 rounded-full items-center justify-center mr-4 shadow-sm"
-                        style={{ backgroundColor: isDark ? "#3A3D3E" : "#FFFFFF" }}
-                      >
-                        <Text className="text-2xl">{scenario.emoji}</Text>
-                      </View>
-                      <View className="flex-1">
-                        <Text
-                          className="font-bold text-lg"
-                          style={{ color: isSelected ? "#FF6B00" : theme.text }}
-                        >
-                          {scenario.title}
-                        </Text>
-                        <Text 
-                          className="text-sm"
-                          style={{ color: theme.textSecondary }}
-                        >
-                          {scenario.description}
-                        </Text>
-                      </View>
-                      {isSelected && (
-                        <View className="w-6 h-6 bg-[#FF6B00] rounded-full items-center justify-center">
-                          <Text className="text-white font-bold">✓</Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Distance Filter Section */}
-            <View className="px-6 pb-32">
-              <Text 
-                className="text-xl font-bold mb-4"
-                style={{ color: theme.text }}
-              >
-                Khoảng cách tìm kiếm
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                className="flex-row"
-              >
-                {[2, 5, 10, 15, 20].map((km) => {
-                  const isSelected = searchRadius === km;
-                  return (
-                    <TouchableOpacity
-                      key={km}
-                      onPress={() => setSearchRadius(km)}
-                      activeOpacity={0.7}
-                      className="mr-3 px-5 py-3 rounded-full border"
-                      style={{
-                        backgroundColor: isSelected 
-                          ? (isDark ? "#FFFFFF" : "#1F2937") 
-                          : (isDark ? "#2A2D2E" : "#FFFFFF"),
-                        borderColor: isSelected 
-                          ? (isDark ? "#FFFFFF" : "#1F2937") 
-                          : (isDark ? "#3A3D3E" : "#E5E7EB"),
-                      }}
-                    >
-                      <Text
-                        className="font-bold"
-                        style={{ color: isSelected ? (isDark ? "#000000" : "#FFFFFF") : theme.textSecondary }}
-                      >
-                        {km}km
+                      {category.title}
+                    </Text>
+                    {category.subtitle && (
+                      <Text className="text-xs" style={{ color: theme.textSecondary }}>
+                        {category.subtitle}
                       </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                    )}
+                  </View>
+                  
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row -mx-1 px-1">
+                    {category.data.map((tag) => {
+                      const selected = isTagSelected(category.id, tag.value);
+                      return (
+                        <TouchableOpacity
+                          key={tag.id}
+                          onPress={() => handleTagPress(category, tag)}
+                          activeOpacity={0.7}
+                          className="mr-3 mb-2 px-4 py-3 rounded-2xl border-2 shadow-sm flex-row items-center"
+                          style={{
+                            borderColor: selected ? "#FF6B00" : (isDark ? "#3A3D3E" : "#E5E7EB"),
+                            backgroundColor: selected 
+                              ? (isDark ? "rgba(255, 107, 0, 0.15)" : "#FFF7ED") 
+                              : (isDark ? "#2A2D2E" : "#FFFFFF"),
+                            minWidth: 100
+                          }}
+                        >
+                          {tag.emoji && (
+                            <Text className="text-lg mr-2">{tag.emoji}</Text>
+                          )}
+                           <View>
+                            <Text
+                              className="font-bold text-sm"
+                              style={{ color: selected ? "#FF6B00" : theme.text }}
+                            >
+                              {tag.label}
+                            </Text>
+                            {/* Optional: Show small description if needed, or keep it clean */}
+                           </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ))}
             </View>
           </ScrollView>
 
@@ -360,15 +401,21 @@ export default function DatingScreen() {
           >
             <TouchableOpacity
               onPress={() => handleSearch(false)}
-              disabled={!selectedScenario || !userLocation}
-              className={`rounded-2xl py-4 px-6 shadow-lg ${!selectedScenario || !userLocation
-                ? (isDark ? "bg-gray-700" : "bg-gray-300")
-                : "bg-[#FF6B00]"
+              disabled={Object.keys(selectedTags).length === 0 || !userLocation}
+              className={`rounded-2xl py-4 px-6 shadow-lg flex-row justify-center items-center ${
+                Object.keys(selectedTags).length === 0 || !userLocation
+                  ? (isDark ? "bg-gray-700" : "bg-gray-300")
+                  : "bg-[#FF6B00]"
                 }`}
             >
-              <Text className="text-center font-bold text-lg text-white">
-                {!userLocation ? "📍 Đang lấy GPS..." : `🚀 Bắt đầu Hẹn Hò`}
+              <Text className="text-center font-bold text-lg text-white mr-2">
+                {!userLocation ? "📍 Đang lấy GPS..." : `🚀 Tìm quán hẹn hò`}
               </Text>
+              {Object.values(selectedTags).flat().length > 0 && (
+                <View className="bg-white/20 px-2 py-0.5 rounded-md">
+                   <Text className="text-white font-bold text-xs">{Object.values(selectedTags).flat().length}</Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -398,7 +445,7 @@ export default function DatingScreen() {
             className="text-sm mt-4"
             style={{ color: theme.textSecondary }}
           >
-            AI đang nấu data, chờ chút nha... 🍳
+            Cupid đang chuẩn bị bất ngờ...
           </Text>
         </View>
       )}
@@ -576,30 +623,61 @@ export default function DatingScreen() {
                     </View>
                   </View>
                 )}
+
+                {/* Conversation Starter (Ice Breaker) */}
+                {matchedItem?.conversationStarter && (
+                  <View 
+                    className="mx-6 mb-8 p-6 rounded-[24px] border-2 border-dashed relative"
+                    style={{ 
+                      backgroundColor: isDark ? "rgba(236, 72, 153, 0.1)" : "#FDF2F8", // Pink tint
+                      borderColor: isDark ? "rgba(236, 72, 153, 0.4)" : "#FBCFE8"
+                    }}
+                  >
+                     {/* Decorative Quote Icon */}
+                    <View className="absolute -top-4 left-6 bg-white px-2">
+                      <Text className="text-3xl">💡</Text>
+                    </View>
+
+                    <Text 
+                      className="text-center font-bold text-xs uppercase tracking-widest mb-3"
+                      style={{ color: isDark ? "#F472B6" : "#DB2777" }}
+                    >
+                      Bí kíp bắt chuyện
+                    </Text>
+                    <Text 
+                      className="text-center text-xl italic font-medium leading-8"
+                      style={{ color: isDark ? "#FCE7F3" : "#831843" }}
+                    >
+                      "{matchedItem.conversationStarter}"
+                    </Text>
+                  </View>
+                )}
               </View>
 
               {/* Actions */}
-              <View className="gap-4 px-6">
-                <MapButton
-                  restaurantName={matchedItem?.restaurant || ""}
-                  address={matchedItem?.address}
-                  googleMapsUrl={matchedItem?.googleMapsUrl}
-                />
-
-                <View className="flex-row gap-3">
-                  <View className="flex-1">
-                    <GrabButton
-                      keyword={matchedItem?.keywords.grab || ""}
-                      restaurantName={matchedItem?.restaurant || ""}
-                    />
-                  </View>
+              <View className="px-6 w-full">
+                <View className="w-full mb-4">
+                  <MapButton
+                    restaurantName={matchedItem?.restaurant || ""}
+                    address={matchedItem?.address}
+                    googleMapsUrl={matchedItem?.googleMapsUrl}
+                  />
                 </View>
 
-                <TikTokButton keyword={matchedItem?.keywords.tiktok || ""} />
+                <View className="w-full mb-4">
+                  <GrabButton
+                    keyword={matchedItem?.keywords.grab || ""}
+                    restaurantName={matchedItem?.restaurant || ""}
+                  />
+                </View>
+
+                <View className="w-full">
+                  <TikTokButton keyword={matchedItem?.keywords.tiktok || ""} />
+                </View>
 
                 <TouchableOpacity
                   onPress={() => setStage("results")}
-                  className="mt-6 py-5 rounded-[24px] items-center"
+                  className="mt-6 py-5 rounded-[24px] items-center w-full"
                   style={{ backgroundColor: theme.surfaceSecondary }}
                 >
                   <Text 

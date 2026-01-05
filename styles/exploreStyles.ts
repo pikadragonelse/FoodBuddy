@@ -18,6 +18,89 @@ export const exploreStyles = StyleSheet.create({
     fontSize: 15,
     marginTop: 4,
   },
+  // Location Display
+  locationBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginTop: 12,
+  },
+  locationText: {
+    fontSize: 13,
+    fontWeight: "600",
+    marginRight: 8,
+    flex: 1,
+  },
+  locationChangeBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  locationChangeBtnText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  // Location Modal
+  locationModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
+  locationModalContent: {
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 24,
+    paddingBottom: 40,
+  },
+  locationModalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 24,
+  },
+  locationModalTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+  },
+  locationModalCloseBtn: {
+    padding: 8,
+  },
+  locationModalCloseText: {
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  locationModalLabel: {
+    fontSize: 14,
+    marginBottom: 8,
+  },
+  locationModalInput: {
+    padding: 16,
+    borderRadius: 12,
+    fontSize: 16,
+    marginBottom: 16,
+  },
+  locationModalSubmitBtn: {
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  locationModalSubmitText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontSize: 16,
+  },
+  locationModalGpsBtn: {
+    marginTop: 16,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  locationModalGpsText: {
+    fontWeight: "600",
+  },
   // Search
   searchContainer: {
     flexDirection: "row",
@@ -298,5 +381,49 @@ export const exploreStyles = StyleSheet.create({
   tipsText: {
     fontSize: 14,
     lineHeight: 22,
+  },
+  // Distance Filter
+  distanceSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  distanceTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 12,
+  },
+  distanceScroll: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  distancePill: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 25,
+    borderWidth: 1.5,
+  },
+  distancePillText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  // Load More Button
+  loadMoreBtn: {
+    marginTop: 16,
+    marginBottom: 100,
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  loadMoreText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
   },
 });

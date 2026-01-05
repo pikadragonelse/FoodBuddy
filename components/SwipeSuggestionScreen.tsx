@@ -1,6 +1,7 @@
 
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useInterstitialAd } from "@/hooks/useInterstitialAd";
 import { SmartFoodSuggestion } from '@/services/foodService';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -34,6 +35,10 @@ export default function SwipeSuggestionScreen({ suggestions, onMatch, onBack, on
   const isDark = colorScheme === "dark";
 
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [swipeCount, setSwipeCount] = useState(0);
+
+  // Interstitial Ad - show after every 5 NOPE swipes
+  const { showAd: showInterstitialAd, isLoaded: isAdLoaded } = useInterstitialAd();
 
   // Animation Values
   const translateX = useSharedValue(0);
@@ -57,6 +62,17 @@ export default function SwipeSuggestionScreen({ suggestions, onMatch, onBack, on
       onMatch(suggestions[currentIndex]);
     } else {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+      // Track NOPE swipes for interstitial ad
+      const newSwipeCount = swipeCount + 1;
+      setSwipeCount(newSwipeCount);
+
+      // Show interstitial every 5 NOPE swipes
+      if (newSwipeCount % 5 === 0 && isAdLoaded) {
+        console.log('📺 [Dating] Showing interstitial ad after 5 swipes...');
+        showInterstitialAd();
+      }
+
       if (currentIndex < suggestions.length - 1) {
         setCurrentIndex(currentIndex + 1);
       } else {

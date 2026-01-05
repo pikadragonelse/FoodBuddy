@@ -33,6 +33,7 @@ export type {
 
 // Recipe
 export type {
+    CookingMode,
     FetchRecipeOptions,
     IngredientItem,
     RecipeDetails,

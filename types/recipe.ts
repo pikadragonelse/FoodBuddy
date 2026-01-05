@@ -62,10 +62,15 @@ export type RecipeSource = "local" | "cloud" | "ai";
 /** Nguồn dữ liệu tìm kiếm */
 export type SearchSource = "cache" | "api";
 
+/** Chế độ nấu ăn */
+export type CookingMode = "home" | "restaurant";
+
 /** Options cho fetch recipe details */
 export interface FetchRecipeOptions {
   onSourceChange?: (source: RecipeSource) => void;
   forceRefresh?: boolean;
+  /** Chế độ nấu: 'home' (đơn giản tại nhà) hoặc 'restaurant' (chuẩn nhà hàng). Mặc định: 'home' */
+  cookingMode?: CookingMode;
 }
 
 /** Options cho search recipes */

@@ -36,6 +36,19 @@ const CompactFoodCard = ({ item, onPress }: CompactFoodCardProps) => {
     }
   };
 
+  // Get tier badge info
+  const getTierBadge = () => {
+    if (item.tier === 1) {
+      return { label: "🔥 Best Seller", color: "#F59E0B", bgColor: "rgba(245, 158, 11, 0.15)" };
+    }
+    if (item.tier === 2) {
+      return { label: "💎 Hidden Gem", color: "#8B5CF6", bgColor: "rgba(139, 92, 246, 0.15)" };
+    }
+    return null;
+  };
+
+  const tierBadge = getTierBadge();
+
   return (
     <TouchableOpacity 
       style={[styles.card, { backgroundColor: theme.surfaceSecondary }]} 
@@ -43,14 +56,36 @@ const CompactFoodCard = ({ item, onPress }: CompactFoodCardProps) => {
       activeOpacity={0.8}
     >
       {/* Image */}
-      <Image
-        source={{ uri: item.photoUrl }}
-        style={[styles.image, { backgroundColor: theme.border }]}
-        resizeMode="cover"
-      />
+      <View style={styles.imageContainer}>
+        <Image
+          source={{ uri: item.photoUrl }}
+          style={[styles.image, { backgroundColor: theme.border }]}
+          resizeMode="cover"
+        />
+        {/* Open/Closed Badge */}
+        {item.openNow !== undefined && (
+          <View style={[
+            styles.openBadge,
+            { backgroundColor: item.openNow ? '#16a34a' : '#dc2626' }
+          ]}>
+            <Text style={styles.openBadgeText}>
+              {item.openNow ? 'Mở' : 'Đóng'}
+            </Text>
+          </View>
+        )}
+      </View>
 
       {/* Content */}
       <View style={styles.content}>
+        {/* Tier Badge */}
+        {tierBadge && (
+          <View style={[styles.tierBadge, { backgroundColor: tierBadge.bgColor }]}>
+            <Text style={[styles.tierBadgeText, { color: tierBadge.color }]}>
+              {tierBadge.label}
+            </Text>
+          </View>
+        )}
+
         <Text style={[styles.dishName, { color: theme.text }]} numberOfLines={1}>
           {item.dishName}
         </Text>
@@ -67,10 +102,19 @@ const CompactFoodCard = ({ item, onPress }: CompactFoodCardProps) => {
               </Text>
             </View>
           )}
-          <View style={styles.metaItem}>
-            <Text style={styles.metaIcon}>⭐</Text>
-            <Text style={[styles.metaText, { color: theme.textSecondary }]}>{item.rating}</Text>
-          </View>
+          {item.rating > 0 && (
+            <View style={styles.metaItem}>
+              <Text style={styles.metaIcon}>⭐</Text>
+              <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+                {item.rating}
+                {item.reviewCount && item.reviewCount > 0 && (
+                  <Text style={[styles.reviewCount, { color: theme.textSecondary }]}>
+                    {` (${item.reviewCount})`}
+                  </Text>
+                )}
+              </Text>
+            </View>
+          )}
           <View style={styles.metaItem}>
             <Text style={styles.metaIcon}>💰</Text>
             <Text style={[styles.metaText, { color: theme.textSecondary }]}>{item.priceRange}</Text>
@@ -102,15 +146,42 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   },
+  imageContainer: {
+    position: "relative",
+  },
   image: {
     width: 80,
     height: 80,
     borderRadius: 12,
   },
+  openBadge: {
+    position: "absolute",
+    bottom: 4,
+    left: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  openBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "700",
+  },
   content: {
     flex: 1,
     marginLeft: 12,
     justifyContent: "center",
+  },
+  tierBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  tierBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
   },
   dishName: {
     fontSize: 16,
@@ -137,6 +208,10 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 12,
     fontWeight: "500",
+  },
+  reviewCount: {
+    fontSize: 10,
+    fontWeight: "400",
   },
   description: {
     fontSize: 12,

@@ -26,12 +26,31 @@ export default function FoodCard({ item }: FoodCardProps) {
         transition={500}
       />
 
-      {/* Dark Overlay using View + opacity */}
+      {/* Dark Overlay */}
       <View style={styles.overlay} />
+
+      {/* Price & Rating Badge - Moved to Top Right */}
+      <View style={styles.badgeContainer}>
+        {item.rating && (
+          <View style={styles.ratingBadge}>
+            <Text style={styles.ratingText}>⭐ {item.rating} ({item.reviewCount || 0})</Text>
+          </View>
+        )}
+        <View style={styles.priceBadge}>
+          <Text style={styles.priceText}>{item.priceRange || "Tùy món"}</Text>
+        </View>
+      </View>
 
       {/* Content Container */}
       <View style={styles.contentContainer}>
-        {/* Mood Description (BIG & Emotional) */}
+        {/* Restaurant Name */}
+        <View style={styles.restaurantContainer}>
+          <Text style={styles.restaurantName} numberOfLines={1}>
+             📍 {item.restaurant}
+          </Text>
+        </View>
+
+        {/* Mood Description */}
         <Text style={styles.moodText} numberOfLines={3}>
           "{item.reason}"
         </Text>
@@ -42,21 +61,9 @@ export default function FoodCard({ item }: FoodCardProps) {
         {/* Suggested Activity */}
         <View style={styles.activityContainer}>
           <Text style={styles.activityLabel}>✨ Sau đó thì sao?</Text>
-          <Text style={styles.activityText}>
+          <Text style={styles.activityText} numberOfLines={2}>
             {item.suggestedActivity}
           </Text>
-        </View>
-
-        {/* Price & Rating Badge */}
-        <View style={styles.badgeContainer}>
-          {item.rating && (
-            <View style={styles.ratingBadge}>
-              <Text style={styles.ratingText}>⭐ {item.rating} ({item.reviewCount || 0})</Text>
-            </View>
-          )}
-          <View style={styles.priceBadge}>
-            <Text style={styles.priceText}>{item.priceRange}</Text>
-          </View>
         </View>
       </View>
     </View>
@@ -100,44 +107,63 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     justifyContent: 'flex-end',
   },
+  restaurantContainer: {
+    marginBottom: 8,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  restaurantName: {
+    color: '#FFCB45',
+    fontWeight: 'bold',
+    fontSize: 14,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
   moodText: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '800',
     color: '#fff',
     textShadowColor: 'rgba(0,0,0,0.5)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 6,
-    marginBottom: 20,
+    marginBottom: 10,
     fontStyle: 'italic',
-    lineHeight: 36,
+    lineHeight: 34,
   },
   separator: {
     height: 1,
     backgroundColor: 'rgba(255,255,255,0.4)',
-    marginVertical: 16,
-    width: '30%',
+    marginVertical: 12,
+    width: '20%',
   },
   activityContainer: {
-    marginBottom: 10,
+    marginBottom: 0,
   },
   activityLabel: {
-    color: '#FFCB45', // Highlight color
-    fontSize: 14,
+    color: '#ddd', 
+    fontSize: 12,
     fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: 2,
     textTransform: 'uppercase',
-    letterSpacing: 1,
   },
   activityText: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#E0E0E0',
     fontWeight: '500',
-    lineHeight: 22,
+    lineHeight: 20,
   },
-  priceBadge: {
+  badgeContainer: {
     position: 'absolute',
     top: 20,
     right: 20,
+    flexDirection: 'row',
+    gap: 8,
+    zIndex: 10,
+  },
+  priceBadge: {
     backgroundColor: 'rgba(0,0,0,0.6)',
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -148,17 +174,10 @@ const styles = StyleSheet.create({
   priceText: {
     color: '#fff',
     fontWeight: '700',
-    fontSize: 14,
-  },
-  badgeContainer: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    flexDirection: 'row',
-    gap: 8,
+    fontSize: 12,
   },
   ratingBadge: {
-    backgroundColor: 'rgba(255,107,0,0.85)',
+    backgroundColor: 'rgba(255,107,0,0.9)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 20,

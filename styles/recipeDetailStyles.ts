@@ -265,6 +265,29 @@ export const recipeDetailStyles = StyleSheet.create({
   ingredientAmount: {
     fontSize: 13,
   },
+  ingredientContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  // Shopee Affiliate Button
+  shopeeButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#EE4D2D",
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: 8,
+    shadowColor: "#EE4D2D",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  shopeeButtonText: {
+    fontSize: 18,
+  },
   ingredientHint: {
     fontSize: 12,
     textAlign: "center",
@@ -371,5 +394,151 @@ export const recipeDetailStyles = StyleSheet.create({
     color: "#FFF",
     fontSize: 16,
     fontWeight: "700",
+  },
+  // Tab Navigation
+  tabContainer: {
+    flexDirection: "row",
+    marginBottom: 16,
+    borderRadius: 12,
+    padding: 4,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderRadius: 10,
+  },
+  activeTab: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  tabIcon: {
+    fontSize: 16,
+    marginRight: 6,
+  },
+  tabContent: {
+    minHeight: 200,
+  },
+  // Controls Bar (New Merged UI)
+  controlsContainer: {
+    flexDirection: "row",
+    backgroundColor: "#F5F5F5", // Sẽ override bằng theme
+    borderRadius: 16,
+    padding: 6,
+    marginBottom: 20,
+    height: 64, // Cố định chiều cao cho đẹp
+  },
+  controlGroup: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  controlDivider: {
+    width: 1,
+    height: "60%",
+    backgroundColor: "#E0E0E0", // Sẽ override theo theme
+    alignSelf: "center",
+  },
+  // Mode Control (Left)
+  modeButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  modeIcon: {
+    fontSize: 18,
+    marginRight: 6,
+  },
+  modeText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  controlLabel: {
+    fontSize: 11,
+    color: "#666",
+    fontWeight: "500",
+    marginBottom: 0,
+  },
+  // Servings Control (Right)
+  stepperContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  stepperButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#FFF",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  stepperButtonText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#FF6B00",
+    marginTop: -2,
+  },
+  stepperValue: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginHorizontal: 10,
+    minWidth: 20,
+    textAlign: "center",
+  },
+  // Mode Selector Modal
+  modeOptionContainer: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  modeOptionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  modeOptionContent: {
+    flex: 1,
+    marginLeft: 16,
+  },
+  modeOptionTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  modeOptionDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  modeSelectedIndicator: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeSelectedDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
 });

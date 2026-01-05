@@ -2,7 +2,12 @@ import { Colors } from "@/constants/theme";
 import { IngredientItem, RecipeDetails } from "@/services/recipeService";
 import { recipeDetailStyles as styles } from "@/styles/recipeDetailStyles";
 import React from "react";
-import { Modal, Text, TouchableOpacity, View } from "react-native";
+import {
+  Modal,
+  Text,
+  TouchableOpacity,
+  View
+} from "react-native";
 
 // ========================
 // Skeleton Loading Component
@@ -53,13 +58,18 @@ export const ErrorState = ({ error, onRetry, onGoBack, theme }: ErrorStateProps)
 );
 
 // ========================
-// Ingredient Row Component
+// Ingredient Row Component (with Shopee Affiliate)
 // ========================
 interface IngredientRowProps {
   ingredient: IngredientItem;
   isChecked: boolean;
   onToggle: () => void;
   theme: typeof Colors.light;
+  affiliateInfo?: {
+    isSellable: boolean;
+    affiliateUrl: string | null;
+  };
+  onShopeePress?: (url: string) => void;
 }
 
 export const IngredientRow = ({
@@ -67,35 +77,50 @@ export const IngredientRow = ({
   isChecked,
   onToggle,
   theme,
+  affiliateInfo,
+  onShopeePress,
 }: IngredientRowProps) => (
-  <TouchableOpacity
-    style={[styles.ingredientRow, { borderBottomColor: theme.border }]}
-    onPress={onToggle}
-    activeOpacity={0.7}
-  >
-    <View
-      style={[
-        styles.ingredientCheckbox,
-        isChecked && styles.ingredientCheckboxChecked,
-      ]}
+  <View style={[styles.ingredientRow, { borderBottomColor: theme.border }]}>
+    <TouchableOpacity
+      style={styles.ingredientContent}
+      onPress={onToggle}
+      activeOpacity={0.7}
     >
-      {isChecked && <Text style={styles.ingredientCheckmark}>✓</Text>}
-    </View>
-    <View style={styles.ingredientInfo}>
-      <Text
+      <View
         style={[
-          styles.ingredientName,
-          { color: theme.text },
-          isChecked && styles.ingredientChecked,
+          styles.ingredientCheckbox,
+          isChecked && styles.ingredientCheckboxChecked,
         ]}
       >
-        {ingredient.item}
-      </Text>
-      <Text style={[styles.ingredientAmount, { color: theme.textSecondary }]}>
-        {ingredient.amount} {ingredient.note ? `• ${ingredient.note}` : ""}
-      </Text>
-    </View>
-  </TouchableOpacity>
+        {isChecked && <Text style={styles.ingredientCheckmark}>✓</Text>}
+      </View>
+      <View style={styles.ingredientInfo}>
+        <Text
+          style={[
+            styles.ingredientName,
+            { color: theme.text },
+            isChecked && styles.ingredientChecked,
+          ]}
+        >
+          {ingredient.item}
+        </Text>
+        <Text style={[styles.ingredientAmount, { color: theme.textSecondary }]}>
+          {ingredient.amount} {ingredient.note ? `• ${ingredient.note}` : ""}
+        </Text>
+      </View>
+    </TouchableOpacity>
+    
+    {/* Shopee Affiliate Button */}
+    {affiliateInfo?.isSellable && affiliateInfo?.affiliateUrl && onShopeePress && (
+      <TouchableOpacity
+        style={styles.shopeeButton}
+        onPress={() => onShopeePress(affiliateInfo.affiliateUrl!)}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.shopeeButtonText}>🛒</Text>
+      </TouchableOpacity>
+    )}
+  </View>
 );
 
 // ========================
@@ -197,8 +222,82 @@ export const MetaRow = ({ recipe, theme }: MetaRowProps) => (
 );
 
 // ========================
-// Servings Badge
+// Servings Selector
 // ========================
+// ========================
+// Recipe Controls (Cooking Mode + Servings)
+// ========================
+export type CookingMode = 'home' | 'restaurant';
+
+interface RecipeControlsProps {
+  mode: CookingMode;
+  onOpenModeSelector: () => void;
+  servings: number;
+  onIncreaseServings: () => void;
+  onDecreaseServings: () => void;
+  theme: typeof Colors.light;
+}
+
+export const RecipeControls = ({
+  mode,
+  onOpenModeSelector,
+  servings,
+  onIncreaseServings,
+  onDecreaseServings,
+  theme,
+}: RecipeControlsProps) => {
+
+  return (
+    <View style={[styles.controlsContainer, { backgroundColor: theme.surfaceSecondary }]}>
+      {/* Left: Cooking Mode */}
+      <View style={styles.controlGroup}>
+        <Text style={styles.controlLabel}>Chế độ nấu</Text>
+        <TouchableOpacity 
+          style={[styles.modeButton, { backgroundColor: theme.background }]}
+          onPress={onOpenModeSelector}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.modeIcon}>
+            {mode === 'home' ? '🏠' : '👨‍🍳'}
+          </Text>
+          <Text style={[styles.modeText, { color: theme.text }]}>
+            {mode === 'home' ? 'Tại nhà' : 'Chuẩn quán'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.controlDivider, { backgroundColor: theme.border }]} />
+
+      {/* Right: Servings */}
+      <View style={styles.controlGroup}>
+        <Text style={styles.controlLabel}>Khẩu phần</Text>
+        <View style={styles.stepperContainer}>
+          <TouchableOpacity 
+            style={[styles.stepperButton, { opacity: servings <= 1 ? 0.3 : 1 }]}
+            onPress={onDecreaseServings}
+            disabled={servings <= 1}
+          >
+            <Text style={styles.stepperButtonText}>−</Text>
+          </TouchableOpacity>
+          
+          <Text style={[styles.stepperValue, { color: theme.text }]}>
+            {servings}
+          </Text>
+          
+          <TouchableOpacity 
+             style={[styles.stepperButton, { opacity: servings >= 20 ? 0.3 : 1 }]}
+             onPress={onIncreaseServings}
+             disabled={servings >= 20}
+          >
+            <Text style={styles.stepperButtonText}>+</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+};
+
+// Legacy badge kept for compatibility
 interface ServingsBadgeProps {
   servings: string;
   tintColor: string;
@@ -243,3 +342,97 @@ export const TipBox = ({ tips, colorScheme }: TipBoxProps) => (
     </Text>
   </View>
 );
+
+// ========================
+// Cooking Mode Selection Modal
+// ========================
+interface CookingModeModalProps {
+  visible: boolean;
+  currentMode: CookingMode;
+  onSelectMode: (mode: CookingMode) => void;
+  onClose: () => void;
+  theme: typeof Colors.light;
+}
+
+export const CookingModeModal = ({
+  visible,
+  currentMode,
+  onSelectMode,
+  onClose,
+  theme,
+}: CookingModeModalProps) => {
+  const options: { mode: CookingMode; icon: string; title: string; desc: string }[] = [
+    {
+      mode: 'home',
+      icon: '🏠',
+      title: 'Nấu tại nhà (Mặc định)',
+      desc: 'Công thức đơn giản, ít nguyên liệu, phù hợp cho bữa cơm gia đình hàng ngày.',
+    },
+    {
+      mode: 'restaurant',
+      icon: '👨‍🍳',
+      title: 'Chuẩn nhà hàng',
+      desc: 'Công thức chuyên sâu, đầy đủ gia vị và kỹ thuật để đạt hương vị chuẩn nhất.',
+    },
+  ];
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <TouchableOpacity 
+        style={styles.modalOverlay} 
+        activeOpacity={1} 
+        onPress={onClose}
+      >
+        <TouchableOpacity 
+          activeOpacity={1} 
+          style={[styles.modalContent, { backgroundColor: theme.background, width: '100%', bottom: 0, borderRadius: 24, paddingBottom: 40 }]}
+        >
+           <View style={{ width: 40, height: 5, backgroundColor: '#E0E0E0', borderRadius: 3, alignSelf: 'center', marginBottom: 20 }} />
+           
+           <Text style={[styles.modalTitle, { color: theme.text, textAlign: 'center', marginBottom: 20 }]}>
+             Chọn chế độ nấu
+           </Text>
+
+           <View style={styles.modeOptionContainer}>
+             {options.map((option) => {
+               const isSelected = currentMode === option.mode;
+               return (
+                 <TouchableOpacity
+                   key={option.mode}
+                   style={[
+                     styles.modeOptionItem,
+                     { 
+                       backgroundColor: theme.surfaceSecondary,
+                       borderColor: isSelected ? theme.tint : 'transparent'
+                     }
+                   ]}
+                   onPress={() => onSelectMode(option.mode)}
+                   activeOpacity={0.7}
+                 >
+                   <Text style={{ fontSize: 32 }}>{option.icon}</Text>
+                   <View style={styles.modeOptionContent}>
+                     <Text style={[styles.modeOptionTitle, { color: theme.text }]}>
+                       {option.title}
+                     </Text>
+                     <Text style={[styles.modeOptionDesc, { color: theme.textSecondary }]}>
+                       {option.desc}
+                     </Text>
+                   </View>
+                   <View style={[styles.modeSelectedIndicator, { borderColor: isSelected ? theme.tint : theme.border }]}>
+                     {isSelected && <View style={[styles.modeSelectedDot, { backgroundColor: theme.tint }]} />}
+                   </View>
+                 </TouchableOpacity>
+               );
+             })}
+           </View>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+  );
+};
+
