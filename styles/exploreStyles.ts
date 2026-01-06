@@ -227,7 +227,8 @@ export const exploreStyles = StyleSheet.create({
     borderRadius: 16,
   },
   selectedTagsScroll: {
-    flex: 1,
+    flexDirection: "row",
+    paddingRight: 12,
     gap: 8,
   },
   selectedTag: {
@@ -276,6 +277,52 @@ export const exploreStyles = StyleSheet.create({
     color: "#FFF",
     fontWeight: "700",
     fontSize: 14,
+  },
+  // Inline Tags (compact - below search bar)
+  inlineTagsContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 20,
+    marginTop: -4,
+    marginBottom: 12,
+    paddingRight: 8,
+  },
+  inlineTagsScroll: {
+    flexDirection: "row",
+    gap: 8,
+    paddingRight: 8,
+  },
+  inlineTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    gap: 4,
+  },
+  inlineTagIcon: {
+    fontSize: 12,
+  },
+  inlineTagText: {
+    color: "#FFF",
+    fontWeight: "600",
+    fontSize: 12,
+  },
+  inlineTagRemove: {
+    marginLeft: 2,
+  },
+  inlineTagRemoveText: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 14,
+    fontWeight: "bold",
+  },
+  clearTagsBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  clearTagsText: {
+    fontSize: 12,
+    fontWeight: "500",
   },
   // Categories
   categoriesScroll: {
@@ -425,5 +472,35 @@ export const exploreStyles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "700",
+  },
+  // Loading Screen
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 40,
+  },
+  loadingIconContainer: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: "rgba(255, 107, 0, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingIcon: {
+    fontSize: 48,
+  },
+  loadingQuote: {
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 24,
+    lineHeight: 26,
+  },
+  loadingSubtext: {
+    fontSize: 14,
+    marginTop: 8,
+    textAlign: "center",
   },
 });

@@ -1,3 +1,4 @@
+import { ErrorType, getErrorType } from "@/components/common";
 import { useInterstitialAd } from "@/hooks/useInterstitialAd";
 import {
     BUDGET_CATEGORIES,
@@ -28,6 +29,10 @@ export const useExplore = (initialQuery?: string) => {
     category?: CategoryItem;
   } | null>(null);
   const [loadMoreCount, setLoadMoreCount] = useState(0);
+
+  // State: Error handling
+  const [error, setError] = useState<Error | null>(null);
+  const [errorType, setErrorType] = useState<ErrorType | null>(null);
 
   // State: Location
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -112,6 +117,8 @@ export const useExplore = (initialQuery?: string) => {
     setIsLoading(true);
     setHasSearched(true);
     setSelectedTags(new Set());
+    setError(null);
+    setErrorType(null);
 
     try {
       const data = await searchByKeyword(
@@ -122,8 +129,11 @@ export const useExplore = (initialQuery?: string) => {
       );
       setResults(data);
       setLastSearchContext({ type: 'keyword', keyword: searchTerm });
-    } catch (error) {
-      console.error("Search error:", error);
+      setError(null);
+    } catch (err: any) {
+      console.error("Search error:", err);
+      setError(err);
+      setErrorType(getErrorType(err));
       setResults([]);
     } finally {
       setIsLoading(false);
@@ -137,6 +147,8 @@ export const useExplore = (initialQuery?: string) => {
     setSearchQuery("");
     setIsLoading(true);
     setHasSearched(true);
+    setError(null);
+    setErrorType(null);
 
     try {
       const combinedPrompt = selectedCategories.map((cat) => cat.prompt).join(", ");
@@ -159,8 +171,11 @@ export const useExplore = (initialQuery?: string) => {
       );
       setResults(data);
       setLastSearchContext({ type: 'category', category: virtualCategory });
-    } catch (error) {
-      console.error("Tag search error:", error);
+      setError(null);
+    } catch (err: any) {
+      console.error("Tag search error:", err);
+      setError(err);
+      setErrorType(getErrorType(err));
       setResults([]);
     } finally {
       setIsLoading(false);
@@ -245,6 +260,11 @@ export const useExplore = (initialQuery?: string) => {
     setSelectedTags(new Set());
   };
 
+  const clearError = () => {
+    setError(null);
+    setErrorType(null);
+  };
+
   return {
     // State
     searchQuery, setSearchQuery,
@@ -258,6 +278,8 @@ export const useExplore = (initialQuery?: string) => {
     userAddress,
     isUpdatingLocation,
     selectedCategories,
+    error,
+    errorType,
     
     // Actions
     handleSearch,
@@ -269,5 +291,6 @@ export const useExplore = (initialQuery?: string) => {
     handleClearTags,
     initializeLocation,
     updateLocationByAddress,
+    clearError,
   };
 };

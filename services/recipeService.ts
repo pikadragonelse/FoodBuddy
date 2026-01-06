@@ -70,6 +70,10 @@ const recipeSchema = {
       type: Type.STRING,
       description: "Tên món bằng tiếng Anh để tìm ảnh (VD: Vietnamese Pho)",
     },
+    imageKeywords: {
+      type: Type.STRING,
+      description: "Từ khóa tiếng Anh tối ưu để tìm ảnh đẹp trên Unsplash. Bao gồm: tên món tiếng Anh + mô tả ngắn + 'food photography'. VD: 'Vietnamese pho beef noodle soup steaming bowl food photography'",
+    },
     description: {
       type: Type.STRING,
       description: "Mô tả ngắn gọn hấp dẫn về hương vị món ăn (2 dòng)",
@@ -165,6 +169,7 @@ const recipeSchema = {
   required: [
     "dishName",
     "englishName",
+    "imageKeywords",
     "description",
     "meta",
     "ingredients",
@@ -238,6 +243,16 @@ VÍ DỤ BƯỚC CRITICAL:
   "isCritical": true
 }
 
+YÊU CẦU CHO imageKeywords (TỪ KHÓA TÌM ẢNH):
+- imageKeywords PHẢI bằng tiếng Anh
+- Bao gồm: Tên món tiếng Anh + mô tả ngắn về đặc điểm của món + "food photography"
+- Thêm các từ giúp tìm ảnh đẹp: close up, overhead view, steaming, fresh, colorful, appetizing
+- VÍ DỤ:
+  + "Phở bò" → imageKeywords: "Vietnamese pho beef noodle soup steaming bowl herbs food photography"
+  + "Bún đậu mắm tôm" → imageKeywords: "Vietnamese tofu rice noodles with shrimp paste platter overhead food photography"
+  + "Gỏi cuốn" → imageKeywords: "Vietnamese fresh spring rolls shrimp rice paper close up food photography"
+  + "Cơm tấm sườn" → imageKeywords: "Vietnamese broken rice grilled pork chop fried egg food photography"
+
 Trả về công thức theo đúng format JSON được yêu cầu.`;
 
   const response = await ai.models.generateContent({
@@ -259,8 +274,9 @@ Trả về công thức theo đúng format JSON được yêu cầu.`;
     `✅ [AI] Recipe generated: ${recipe.dishName} with ${recipe.steps.length} steps (${cookingMode} mode)`,
   );
 
-  // Fetch image from Unsplash
-  const imageUrl = await getUnsplashImage(recipe.englishName || dishName);
+  // Fetch image from Unsplash using AI-generated keywords for better results
+  const imageSearchQuery = recipe.imageKeywords || recipe.englishName || dishName;
+  const imageUrl = await getUnsplashImage(imageSearchQuery);
   recipe.imageUrl = imageUrl;
 
   return recipe;

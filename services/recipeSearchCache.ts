@@ -23,6 +23,7 @@ const CACHE_TTL_MS = CACHE_CONFIG.RECIPE_SEARCH_TTL_MS;
 interface GeminiRecipeResult {
   dishName: string;
   englishName: string;
+  imageKeywords: string;
   description: string;
   difficulty: string;
   cookTime: string;
@@ -50,8 +51,16 @@ async function fetchRecipesFromGemini(query: string): Promise<GeminiRecipeResult
   console.log(`🤖 [Search API] Fetching recipes for: "${query}"`);
 
   const prompt = `Gợi ý 6 món ăn liên quan đến từ khóa: "${query}".
-Trả về JSON array với format:
-[{ "dishName": "Tên món", "englishName": "English name for image", "description": "Mô tả ngắn", "difficulty": "Dễ/Vừa/Khó", "cookTime": "30 phút" }]`;
+
+VỚI MỖI MÓN, cung cấp:
+- dishName: Tên món tiếng Việt
+- englishName: Tên món tiếng Anh
+- imageKeywords: Từ khóa tiếng Anh tối ưu để tìm ảnh đẹp trên Unsplash. Bao gồm tên món + mô tả + "food photography". VD: "Vietnamese pho beef soup steaming bowl food photography"
+- description: Mô tả ngắn và hấp dẫn
+- difficulty: Dễ/Vừa/Khó
+- cookTime: Thời gian nấu
+
+Trả về JSON array.`;
 
   const response = await ai.models.generateContent({
     model: MODEL_NAME,
@@ -65,11 +74,15 @@ Trả về JSON array với format:
           properties: {
             dishName: { type: Type.STRING },
             englishName: { type: Type.STRING },
+            imageKeywords: { 
+              type: Type.STRING,
+              description: "Từ khóa tiếng Anh tối ưu để tìm ảnh đẹp trên Unsplash. VD: 'Vietnamese pho beef soup food photography'"
+            },
             description: { type: Type.STRING },
             difficulty: { type: Type.STRING },
             cookTime: { type: Type.STRING },
           },
-          required: ['dishName', 'englishName', 'description', 'difficulty', 'cookTime'],
+          required: ['dishName', 'englishName', 'imageKeywords', 'description', 'difficulty', 'cookTime'],
         },
       },
     },
@@ -95,7 +108,9 @@ async function addImagesToResults(
 ): Promise<RecipePreview[]> {
   return Promise.all(
     results.map(async (recipe, index) => {
-      const imageUrl = await getUnsplashImage(recipe.englishName);
+      // Use imageKeywords for better image search results
+      const searchQuery = recipe.imageKeywords || recipe.englishName;
+      const imageUrl = await getUnsplashImage(searchQuery);
       return {
         ...recipe,
         id: `${prefix}-${index}`,

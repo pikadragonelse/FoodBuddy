@@ -3,15 +3,15 @@ import { CategoryItem } from "@/services/exploreService";
 import { exploreStyles as styles } from "@/styles/exploreStyles";
 import React from "react";
 import {
-    Animated,
+    ActivityIndicator,
     ScrollView,
     Text,
     TouchableOpacity,
-    View,
+    View
 } from "react-native";
 
 // ========================
-// Selected Tags Bar
+// Selected Tags Bar (Compact - inline with search)
 // ========================
 interface SelectedTagsBarProps {
   selectedCategories: CategoryItem[];
@@ -26,16 +26,12 @@ export const SelectedTagsBar = ({
   selectedCategories,
   onRemove,
   onClear,
-  onSearch,
-  isSearching,
   theme,
 }: SelectedTagsBarProps) => {
   if (selectedCategories.length === 0) return null;
 
   return (
-    <Animated.View
-      style={[styles.selectedBar, { backgroundColor: theme.surfaceSecondary }]}
-    >
+    <View style={styles.selectedBar}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -57,25 +53,15 @@ export const SelectedTagsBar = ({
           </View>
         ))}
       </ScrollView>
-      <View style={styles.selectedBarActions}>
-        <TouchableOpacity onPress={onClear} style={styles.clearAllBtn}>
-          <Text style={[styles.clearAllText, { color: theme.textSecondary }]}>
-            Xóa
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.searchSelectedBtn, { backgroundColor: theme.tint }]}
-          onPress={onSearch}
-          disabled={isSearching}
-        >
-          <Text style={styles.searchSelectedText}>
-            {isSearching ? "..." : `Tìm (${selectedCategories.length})`}
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
+      <TouchableOpacity onPress={onClear} style={styles.clearAllBtn}>
+        <Text style={[styles.clearAllText, { color: theme.textSecondary }]}>
+          Xóa hết
+        </Text>
+      </TouchableOpacity>
+    </View>
   );
 };
+
 
 // ========================
 // Hero Section
@@ -110,7 +96,19 @@ export const HeroSection = ({ theme, colorScheme }: HeroSectionProps) => (
 );
 
 // ========================
-// Skeleton Loader
+// Loading Quotes
+// ========================
+const LOADING_QUOTES = [
+  "🍜 Đang tìm quán ngon cho bạn...",
+  "🔍 FoodBuddy đang lướt menu...",
+  "⭐ Sắp xếp theo đánh giá cao nhất...",
+  "📍 Tìm quán gần bạn nhất...",
+  "🍲 Đang chọn món đặc biệt...",
+  "✨ Gợi ý ngon đang đến...",
+];
+
+// ========================
+// Skeleton Card (for results loading)
 // ========================
 interface SkeletonProps {
   theme: typeof Colors.light;
@@ -144,10 +142,46 @@ const SkeletonCard = ({ theme }: SkeletonProps) => (
   </View>
 );
 
-export const SkeletonLoader = ({ theme }: SkeletonProps) => (
-  <View style={styles.skeletonContainer}>
-    {[1, 2, 3, 4, 5].map((i) => (
-      <SkeletonCard key={i} theme={theme} />
-    ))}
+// ========================
+// Beautiful Loading Screen
+// ========================
+interface LoadingScreenProps {
+  theme: typeof Colors.light;
+  loadingQuote: string;
+}
+
+const LoadingScreen = ({ theme, loadingQuote }: LoadingScreenProps) => (
+  <View style={styles.loadingContainer}>
+    <View style={styles.loadingIconContainer}>
+      <Text style={styles.loadingIcon}>🍽️</Text>
+    </View>
+    <ActivityIndicator size="large" color="#FF6B00" style={{ marginTop: 24 }} />
+    <Text style={[styles.loadingQuote, { color: theme.text }]}>
+      {loadingQuote}
+    </Text>
+    <Text style={[styles.loadingSubtext, { color: theme.textSecondary }]}>
+      Xin chờ trong giây lát...
+    </Text>
   </View>
 );
+
+// ========================
+// Smart Skeleton Loader (with rotating quotes)
+// ========================
+interface SmartSkeletonProps {
+  theme: typeof Colors.light;
+}
+
+export const SkeletonLoader = ({ theme }: SmartSkeletonProps) => {
+  const [quoteIndex, setQuoteIndex] = React.useState(0);
+
+  React.useEffect(() => {
+    const interval = setInterval(() => {
+      setQuoteIndex((prev) => (prev + 1) % LOADING_QUOTES.length);
+    }, 2000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return <LoadingScreen theme={theme} loadingQuote={LOADING_QUOTES[quoteIndex]} />;
+};
+

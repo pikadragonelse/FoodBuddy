@@ -2,21 +2,33 @@ import { Message, MessageBubble, TypingIndicator } from "@/components/chat";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { sendMessageToGemini } from "@/services/chatService";
+import { searchByKeyword } from "@/services/exploreService";
 import { fetchRecipeDetails } from "@/services/recipeService";
 import { chatStyles as styles } from "@/styles/chatStyles";
+import { getAddressFromCoords, getCurrentLocation } from "@/utils/geoUtils";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    KeyboardAvoidingView,
-    Platform,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+// ========================
+// Types
+// ========================
+interface UserLocation {
+  lat: number;
+  lng: number;
+  address: string;
+}
 
 // ========================
 // Initial Greeting Message
@@ -44,14 +56,53 @@ export default function ChatScreen() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const flatListRef = useRef<FlatList>(null);
   const router = useRouter();
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
 
-  // Initial greeting with smart tags
+  // Initialize location and greeting
   useEffect(() => {
     setMessages([INITIAL_MESSAGE]);
+    initializeLocation();
+  }, []);
+
+  // Initialize user location
+  const initializeLocation = async () => {
+    try {
+      const coords = await getCurrentLocation();
+      if (coords) {
+        const address = await getAddressFromCoords(coords.latitude, coords.longitude);
+        setUserLocation({
+          lat: coords.latitude,
+          lng: coords.longitude,
+          address,
+        });
+        console.log("📍 [CHAT] Location initialized:", address);
+      }
+    } catch (error) {
+      console.warn("⚠️ [CHAT] Failed to get location:", error);
+    }
+  };
+
+  // Handle new chat
+  const handleNewChat = useCallback(() => {
+    Alert.alert(
+      "Cuộc hội thoại mới",
+      "Bạn có muốn bắt đầu cuộc hội thoại mới không?",
+      [
+        { text: "Hủy", style: "cancel" },
+        {
+          text: "Đồng ý",
+          onPress: () => {
+            setMessages([INITIAL_MESSAGE]);
+            setInputText("");
+            console.log("🔄 [CHAT] New conversation started");
+          },
+        },
+      ]
+    );
   }, []);
 
   // ========================
@@ -154,11 +205,95 @@ export default function ChatScreen() {
     }
   };
 
-  const handleRestaurantClick = (dishName: string, keyword?: string) => {
-    router.push({
-      pathname: "/" as any,
-      params: { q: keyword || dishName },
-    });
+  const handleRestaurantClick = async (dishName: string, keyword?: string) => {
+    const searchTerm = keyword || dishName;
+    
+    // If we have user location, perform smart search like home/dating tabs
+    if (userLocation) {
+      console.log(`🔍 [CHAT] Smart searching restaurants for: "${searchTerm}"`);
+      
+      // Show searching message
+      const searchingMessage: Message = {
+        id: (Date.now()).toString(),
+        text: `🔍 Đang tìm quán "${searchTerm}" gần bạn...`,
+        isUser: false,
+        createdAt: new Date(),
+        metadata: { type: "CHAT" },
+      };
+      setMessages((prev) => [...prev, searchingMessage]);
+      setIsTyping(true);
+      
+      try {
+        const results = await searchByKeyword(
+          searchTerm,
+          userLocation.lat,
+          userLocation.lng,
+          5 // 5km radius
+        );
+        
+        if (results.length > 0) {
+          // Format results into a nice message
+          const topResults = results.slice(0, 3);
+          let resultText = `📍 Đây là ${topResults.length} quán "${searchTerm}" gần bạn:\n\n`;
+          
+          topResults.forEach((r, i) => {
+            resultText += `${i + 1}. **${r.restaurantName}**\n`;
+            resultText += `   📌 ${r.address}\n`;
+            resultText += `   ⭐ ${r.rating || "N/A"} sao`;
+            if (r.reviewCount) resultText += ` (${r.reviewCount} đánh giá)`;
+            resultText += `\n   📏 Cách bạn ${r.distance.toFixed(1)}km\n\n`;
+          });
+          
+          resultText += `Bấm "Xem tất cả" để khám phá thêm nhé! 🍜`;
+          
+          // Remove searching message and add results
+          setMessages((prev) => {
+            const filtered = prev.filter(m => m.id !== searchingMessage.id);
+            return [...filtered, {
+              id: (Date.now() + 1).toString(),
+              text: resultText,
+              isUser: false,
+              createdAt: new Date(),
+              metadata: {
+                type: "FIND_RESTAURANT",
+                keyword: searchTerm,
+                suggestedTags: ["Xem tất cả", "Tìm món khác", "Quán gần hơn"],
+              },
+            }];
+          });
+        } else {
+          // No results found
+          setMessages((prev) => {
+            const filtered = prev.filter(m => m.id !== searchingMessage.id);
+            return [...filtered, {
+              id: (Date.now() + 1).toString(),
+              text: `😅 Mình không tìm thấy quán "${searchTerm}" gần bạn. Thử tìm món khác nhé!`,
+              isUser: false,
+              createdAt: new Date(),
+              metadata: {
+                type: "CHAT",
+                suggestedTags: ["Phở", "Bún bò", "Cơm tấm", "Trà sữa"],
+              },
+            }];
+          });
+        }
+      } catch (error) {
+        console.error("Restaurant search error:", error);
+        // Fallback to home page search
+        router.push({
+          pathname: "/" as any,
+          params: { q: searchTerm },
+        });
+      } finally {
+        setIsTyping(false);
+      }
+    } else {
+      // No location, navigate to home page with search query
+      router.push({
+        pathname: "/" as any,
+        params: { q: searchTerm },
+      });
+    }
   };
 
   // ========================
@@ -181,13 +316,28 @@ export default function ChatScreen() {
       edges={["top"]}
     >
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>
-          Trợ lý ẩm thực
-        </Text>
-        <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-          Sẵn sàng phục vụ bạn 👨‍🍳
-        </Text>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>
+            Trợ lý ẩm thực
+          </Text>
+          <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
+            Sẵn sàng phục vụ bạn 👨‍🍳
+          </Text>
+        </View>
+        <TouchableOpacity
+          onPress={handleNewChat}
+          style={{
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            borderRadius: 20,
+            backgroundColor: theme.tint,
+          }}
+        >
+          <Text style={{ color: "#FFF", fontWeight: "600", fontSize: 13 }}>
+            + Mới
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Chat Messages */}

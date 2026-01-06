@@ -1,8 +1,8 @@
+import { ErrorScreen } from "@/components/common";
 import {
   ExploreCategories,
   ExploreResults,
   LocationModal,
-  SelectedTagsBar,
   SkeletonLoader
 } from "@/components/explore";
 import { Colors } from "@/constants/theme";
@@ -42,6 +42,8 @@ export default function ExploreScreen() {
     userCoords,
     userAddress,
     selectedCategories,
+    error,
+    errorType,
     handleSearch,
     handleSearchByTags,
     handleLoadMore,
@@ -50,7 +52,8 @@ export default function ExploreScreen() {
     handleRemoveTag,
     handleClearTags,
     initializeLocation,
-    updateLocationByAddress
+    updateLocationByAddress,
+    clearError,
   } = useExplore(params.q);
 
   return (
@@ -140,21 +143,46 @@ export default function ExploreScreen() {
         </View>
         <TouchableOpacity
           style={[styles.searchBtn, { backgroundColor: theme.tint }]}
-          onPress={() => handleSearch()}
+          onPress={() => selectedCategories.length > 0 ? handleSearchByTags() : handleSearch()}
+          disabled={isLoading}
         >
-          <Text style={styles.searchBtnText}>Tìm</Text>
+          <Text style={styles.searchBtnText}>
+            {isLoading ? "..." : selectedCategories.length > 0 ? `Tìm (${selectedCategories.length})` : "Tìm"}
+          </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Selected Tags Bar */}
-      <SelectedTagsBar
-        selectedCategories={selectedCategories}
-        onRemove={handleRemoveTag}
-        onClear={handleClearTags}
-        onSearch={handleSearchByTags}
-        isSearching={isLoading}
-        theme={theme}
-      />
+      {/* Selected Tags (below search bar) */}
+      {selectedCategories.length > 0 && (
+        <View style={styles.inlineTagsContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.inlineTagsScroll}
+          >
+            {selectedCategories.map((cat) => (
+              <View
+                key={cat.id}
+                style={[styles.inlineTag, { backgroundColor: cat.color }]}
+              >
+                <Text style={styles.inlineTagIcon}>{cat.icon}</Text>
+                <Text style={styles.inlineTagText}>{cat.name}</Text>
+                <TouchableOpacity
+                  onPress={() => handleRemoveTag(cat.id)}
+                  style={styles.inlineTagRemove}
+                >
+                  <Text style={styles.inlineTagRemoveText}>×</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </ScrollView>
+          <TouchableOpacity onPress={handleClearTags} style={styles.clearTagsBtn}>
+            <Text style={[styles.clearTagsText, { color: theme.textSecondary }]}>
+              Xóa
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Distance Filter */}
       {!hasSearched && (
@@ -206,7 +234,20 @@ export default function ExploreScreen() {
       )}
 
       {/* Content */}
-      {isLoading ? (
+      {error && errorType ? (
+        <ErrorScreen
+          type={errorType}
+          onRetry={() => {
+            clearError();
+            if (selectedCategories.length > 0) {
+              handleSearchByTags();
+            } else if (searchQuery) {
+              handleSearch();
+            }
+          }}
+          theme={theme}
+        />
+      ) : isLoading ? (
         <SkeletonLoader theme={theme} />
       ) : hasSearched ? (
         <ExploreResults
