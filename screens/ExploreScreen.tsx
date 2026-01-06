@@ -1,4 +1,4 @@
-import { ErrorScreen } from "@/components/common";
+import { ErrorScreen, ScreenHeader } from "@/components/common";
 import {
   ExploreCategories,
   ExploreResults,
@@ -62,15 +62,14 @@ export default function ExploreScreen() {
       edges={["top"]}
     >
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>
-          Khám phá
-        </Text>
-        <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-          Tìm món ngon quanh bạn 📍
-        </Text>
-        
-        {/* Location Button */}
+      <ScreenHeader
+        title="Khám phá"
+        subtitle="Tìm món ngon quanh bạn"
+        theme={theme}
+      />
+
+      {/* Location Button */}
+      <View style={{ paddingHorizontal: 24 }}>
         <TouchableOpacity
           onPress={() => setShowLocationModal(true)}
           activeOpacity={0.7}
@@ -79,6 +78,8 @@ export default function ExploreScreen() {
             {
               backgroundColor: colorScheme === "dark" ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
               borderColor: colorScheme === "dark" ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)",
+              marginBottom: 24,
+              marginTop: 0,
             }
           ]}
         >
@@ -186,14 +187,21 @@ export default function ExploreScreen() {
 
       {/* Distance Filter */}
       {!hasSearched && (
-        <View style={styles.distanceSection}>
-          <Text style={[styles.distanceTitle, { color: theme.text }]}>
-            📍 Khoảng cách tìm kiếm
+        <View style={{ paddingHorizontal: 24, marginBottom: 16 }}>
+          <Text style={{ 
+            fontSize: 12, 
+            fontWeight: "700", 
+            color: theme.textSecondary,
+            textTransform: "uppercase",
+            letterSpacing: 1,
+            marginBottom: 12,
+          }}>
+            Khoảng cách: {searchRadius}km
           </Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.distanceScroll}
+            contentContainerStyle={{ flexDirection: "row", gap: 12 }}
           >
             {[2, 5, 10, 15, 20].map((km) => {
               const isSelected = searchRadius === km;

@@ -1,8 +1,11 @@
+import { ChatAvatarLogo } from "@/components/common";
 import { Colors } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { chatStyles as styles } from "@/styles/chatStyles";
 import React from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import { Message, SmartTags } from "./ChatComponents";
+import { RestaurantCardsList } from "./RestaurantCard";
 
 // ========================
 // Message Bubble Component
@@ -25,6 +28,7 @@ export const MessageBubble = ({
   isLastMessage,
 }: MessageBubbleProps) => {
   const { metadata } = message;
+  const colorScheme = useColorScheme() ?? "light";
 
   return (
     <View
@@ -33,10 +37,10 @@ export const MessageBubble = ({
         message.isUser ? styles.userBubbleContainer : styles.botBubbleContainer,
       ]}
     >
-      {/* Avatar for bot */}
+      {/* Avatar for bot - Using FoodBuddy logo */}
       {!message.isUser && (
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>🍳</Text>
+          <ChatAvatarLogo />
         </View>
       )}
 
@@ -62,8 +66,17 @@ export const MessageBubble = ({
           </Text>
         </View>
 
-        {/* Action Buttons based on metadata */}
-        {metadata && metadata.dishName && (
+        {/* Restaurant Cards - Visual UI for restaurant results */}
+        {metadata?.restaurants && metadata.restaurants.length > 0 && (
+          <RestaurantCardsList
+            restaurants={metadata.restaurants}
+            theme={theme}
+            colorScheme={colorScheme}
+          />
+        )}
+
+        {/* Action Buttons based on metadata (only show if no restaurant cards) */}
+        {metadata && metadata.dishName && !metadata.restaurants && (
           <ActionButtons
             metadata={metadata}
             theme={theme}

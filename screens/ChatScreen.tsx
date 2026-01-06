@@ -1,4 +1,5 @@
 import { Message, MessageBubble, TypingIndicator } from "@/components/chat";
+import { ScreenHeader } from "@/components/common";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { sendMessageToGemini } from "@/services/chatService";
@@ -232,21 +233,26 @@ export default function ChatScreen() {
         );
         
         if (results.length > 0) {
-          // Format results into a nice message
-          const topResults = results.slice(0, 3);
-          let resultText = `📍 Đây là ${topResults.length} quán "${searchTerm}" gần bạn:\n\n`;
+          // Take top 5 results for cards
+          const topResults = results.slice(0, 5);
           
-          topResults.forEach((r, i) => {
-            resultText += `${i + 1}. **${r.restaurantName}**\n`;
-            resultText += `   📌 ${r.address}\n`;
-            resultText += `   ⭐ ${r.rating || "N/A"} sao`;
-            if (r.reviewCount) resultText += ` (${r.reviewCount} đánh giá)`;
-            resultText += `\n   📏 Cách bạn ${r.distance.toFixed(1)}km\n\n`;
-          });
+          // Create restaurant data for visual cards
+          const restaurantCards = topResults.map((r, i) => ({
+            id: r.id || `chat-${i}`,
+            name: r.restaurantName,
+            address: r.address,
+            distance: r.distance,
+            rating: r.rating,
+            reviewCount: r.reviewCount,
+            photoUrl: r.photoUrl,
+            googleMapsUrl: r.googleMapsUrl,
+            openNow: r.openNow,
+          }));
           
-          resultText += `Bấm "Xem tất cả" để khám phá thêm nhé! 🍜`;
+          // Simple text summary
+          const resultText = `📍 Mình tìm được ${topResults.length} quán "${searchTerm}" gần bạn! Vuốt ngang để xem nhé 👇`;
           
-          // Remove searching message and add results
+          // Remove searching message and add results with visual cards
           setMessages((prev) => {
             const filtered = prev.filter(m => m.id !== searchingMessage.id);
             return [...filtered, {
@@ -257,7 +263,8 @@ export default function ChatScreen() {
               metadata: {
                 type: "FIND_RESTAURANT",
                 keyword: searchTerm,
-                suggestedTags: ["Xem tất cả", "Tìm món khác", "Quán gần hơn"],
+                restaurants: restaurantCards,
+                suggestedTags: ["Tìm món khác", "Quán gần hơn", "Xem công thức"],
               },
             }];
           });
@@ -316,29 +323,26 @@ export default function ChatScreen() {
       edges={["top"]}
     >
       {/* Header */}
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>
-            Trợ lý ẩm thực
-          </Text>
-          <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-            Sẵn sàng phục vụ bạn 👨‍🍳
-          </Text>
-        </View>
-        <TouchableOpacity
-          onPress={handleNewChat}
-          style={{
-            paddingHorizontal: 14,
-            paddingVertical: 8,
-            borderRadius: 20,
-            backgroundColor: theme.tint,
-          }}
-        >
-          <Text style={{ color: "#FFF", fontWeight: "600", fontSize: 13 }}>
-            + Mới
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="Trợ lý ẩm thực"
+        subtitle="Sẵn sàng phục vụ bạn"
+        theme={theme}
+        rightComponent={
+          <TouchableOpacity
+            onPress={handleNewChat}
+            style={{
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 20,
+              backgroundColor: theme.tint,
+            }}
+          >
+            <Text style={{ color: "#FFF", fontWeight: "600", fontSize: 13 }}>
+              + Mới
+            </Text>
+          </TouchableOpacity>
+        }
+      />
 
       {/* Chat Messages */}
       <KeyboardAvoidingView

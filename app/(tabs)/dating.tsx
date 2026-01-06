@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Import components
+import { ScreenHeader } from "@/components/common";
 import { LocationModal } from "@/components/explore";
 import GrabButton from "@/components/GrabButton";
 import MapButton from "@/components/MapButton";
@@ -231,21 +232,12 @@ export default function DatingScreen() {
       {stage === "input" && (
         <View className="flex-1">
           <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-            {/* Header Title & Description */}
-            <View className="px-6 pt-8 pb-4">
-              <Text 
-                className="text-3xl font-bold mb-2"
-                style={{ color: theme.text }}
-              >
-                Food Blind Date 💘
-              </Text>
-              <Text 
-                className="text-base leading-6"
-                style={{ color: theme.textSecondary }}
-              >
-                Chọn phong cách hẹn hò, Cupid sẽ tìm quán phù hợp cho bạn!
-              </Text>
-            </View>
+            {/* Header */}
+            <ScreenHeader
+              title="Food Blind Date"
+              subtitle="Cupid sẽ tìm quán phù hợp cho bạn"
+              theme={theme}
+            />
 
             {/* Location & Distance Section */}
             <View className="px-6 pb-6">
