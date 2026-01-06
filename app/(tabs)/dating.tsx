@@ -1,19 +1,20 @@
 ﻿import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  ScrollView,
-  StatusBar,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Image,
+    Modal,
+    ScrollView,
+    StatusBar,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Import components
+import { ScreenHeader } from "@/components/common";
+import { LocationModal } from "@/components/explore";
 import GrabButton from "@/components/GrabButton";
 import MapButton from "@/components/MapButton";
 import SwipeSuggestionScreen from "@/components/SwipeSuggestionScreen";
@@ -23,9 +24,10 @@ import TikTokButton from "@/components/TikTokButton";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
-  getSmartFoodSuggestions,
-  SmartFoodSuggestion,
+    getSmartFoodSuggestions,
+    SmartFoodSuggestion,
 } from "@/services/foodService";
+import { exploreStyles } from "@/styles/exploreStyles";
 import { getAddressFromCoords, getCoordsFromAddress, getCurrentLocation } from "@/utils/geoUtils";
 
 // ========================
@@ -74,8 +76,6 @@ export default function DatingScreen() {
   const [selectedTags, setSelectedTags] = useState<Record<string, string[]>>({});
   
   const [showLocationModal, setShowLocationModal] = useState(false);
-  const [manualAddress, setManualAddress] = useState("");
-  const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
   
   const [suggestions, setSuggestions] = useState<SmartFoodSuggestion[]>([]);
   const [matchedItem, setMatchedItem] = useState<SmartFoodSuggestion | null>(null);
@@ -146,32 +146,24 @@ export default function DatingScreen() {
     }
   };
 
-  const handleUpdateLocation = async () => {
-    if (!manualAddress.trim()) return;
-
-    setIsUpdatingLocation(true);
+  // Compatible with LocationModal interface
+  const updateLocationByAddress = async (address: string): Promise<boolean> => {
     try {
-      const coords = await getCoordsFromAddress(manualAddress);
+      const coords = await getCoordsFromAddress(address);
       if (coords) {
-        // Create a nice display address (or use what user typed)
-        // Let's reverse geocode to get formatted address, or just use input
-        // To be safe and nice, lets use input combined with what we found or just input.
-        // Better: Use input as display, but coords are real.
-
         setUserLocation({
           lat: coords.latitude,
           lng: coords.longitude,
-          address: manualAddress,
+          address: address,
         });
-        setShowLocationModal(false);
-        setManualAddress(""); // reset
+        return true;
       } else {
         Alert.alert("Không tìm thấy", "Không tìm thấy địa chỉ này. Vui lòng thử lại cụ thể hơn (Ví dụ: 123 Nguyễn Huệ, Quận 1)");
+        return false;
       }
     } catch (e) {
       Alert.alert("Lỗi", "Không thể cập nhật vị trí.");
-    } finally {
-      setIsUpdatingLocation(false);
+      return false;
     }
   };
 
@@ -240,53 +232,49 @@ export default function DatingScreen() {
       {stage === "input" && (
         <View className="flex-1">
           <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-            {/* Header Title & Description */}
-            <View className="px-6 pt-8 pb-4">
-              <Text 
-                className="text-3xl font-bold mb-2"
-                style={{ color: theme.text }}
-              >
-                Food Blind Date 💘
-              </Text>
-              <Text 
-                className="text-base leading-6"
-                style={{ color: theme.textSecondary }}
-              >
-                Chọn phong cách hẹn hò, Cupid sẽ tìm quán phù hợp cho bạn!
-              </Text>
-            </View>
+            {/* Header */}
+            <ScreenHeader
+              title="Food Blind Date"
+              subtitle="Cupid sẽ tìm quán phù hợp cho bạn"
+              theme={theme}
+            />
 
             {/* Location & Distance Section */}
             <View className="px-6 pb-6">
-                 {/* Location Bar */}
+                 {/* Location Button - Same style as Home tab */}
                  <TouchableOpacity
                   onPress={() => setShowLocationModal(true)}
                   activeOpacity={0.7}
-                  className="mb-6 px-4 py-3 rounded-2xl flex-row items-center border"
-                  style={{ 
-                    backgroundColor: isDark ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
-                    borderColor: isDark ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)"
-                  }}
+                  style={[
+                    exploreStyles.locationBtn,
+                    {
+                      backgroundColor: isDark ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
+                      borderColor: isDark ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)",
+                      marginBottom: 24,
+                      marginTop: 0,
+                      alignSelf: "stretch",
+                    }
+                  ]}
                 >
-                  <View className="flex-1">
-                    <Text className="text-xs font-bold uppercase mb-1" style={{ color: isDark ? "#4ade80" : "#15803d" }}>
-                      Vị trí tìm kiếm
-                    </Text>
-                    <Text 
-                      className="font-bold text-base"
-                      numberOfLines={1}
-                      style={{ color: theme.text }}
-                    >
-                      📍 {userLocation?.address || "Đang lấy vị trí..."}
-                    </Text>
-                  </View>
-                  <View 
-                    className="ml-2 px-3 py-1.5 rounded-full"
-                    style={{ backgroundColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF" }}
+                  <Text
+                    style={[
+                      exploreStyles.locationText,
+                      { color: isDark ? "#4ade80" : "#15803d" }
+                    ]}
                   >
-                    <Text 
-                      className="font-bold text-xs"
-                      style={{ color: isDark ? "#4ade80" : "#15803d" }}
+                    📍 {userLocation?.address || "Đang lấy vị trí..."}
+                  </Text>
+                  <View
+                    style={[
+                      exploreStyles.locationChangeBtn,
+                      { backgroundColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#FFFFFF" }
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        exploreStyles.locationChangeBtnText,
+                        { color: isDark ? "#4ade80" : "#15803d" }
+                      ]}
                     >
                       ĐỔI
                     </Text>
@@ -693,81 +681,15 @@ export default function DatingScreen() {
         </View>
       </Modal>
 
-      <Modal
+      {/* Location Modal - Shared component with Home tab */}
+      <LocationModal
         visible={showLocationModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowLocationModal(false)}
-      >
-        <View className="flex-1 bg-black/50 justify-end">
-          <View 
-            className="rounded-t-[32px] p-6 pb-10"
-            style={{ backgroundColor: theme.background }}
-          >
-            <View className="flex-row justify-between items-center mb-6">
-              <Text 
-                className="text-2xl font-bold"
-                style={{ color: theme.text }}
-              >
-                Chọn vị trí của bạn 📍
-              </Text>
-              <TouchableOpacity onPress={() => setShowLocationModal(false)} className="p-2">
-                <Text 
-                  className="font-bold text-lg"
-                  style={{ color: theme.textSecondary }}
-                >
-                  ✕
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text 
-              className="mb-2"
-              style={{ color: theme.textSecondary }}
-            >
-              Nhập địa chỉ bạn muốn tìm kiếm xung quanh:
-            </Text>
-            <TextInput
-              value={manualAddress}
-              onChangeText={setManualAddress}
-              placeholder="VD: 123 Nguyễn Huệ, Quận 1, TP.HCM"
-              placeholderTextColor={isDark ? "#666" : "#999"}
-              className="p-4 rounded-xl text-lg mb-4"
-              style={{ 
-                backgroundColor: theme.surfaceSecondary,
-                color: theme.text
-              }}
-              autoFocus={true}
-              onSubmitEditing={handleUpdateLocation}
-            />
-
-            <TouchableOpacity
-              onPress={handleUpdateLocation}
-              disabled={isUpdatingLocation || !manualAddress.trim()}
-              className={`py-4 rounded-xl items-center ${isUpdatingLocation || !manualAddress.trim() 
-                ? (isDark ? "bg-gray-700" : "bg-gray-300") 
-                : "bg-[#FF6B00]"
-                }`}
-            >
-              {isUpdatingLocation ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <Text className="text-white font-bold text-lg">Cập nhật vị trí</Text>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                initializeLocation(); // Reset to GPS
-                setShowLocationModal(false);
-              }}
-              className="mt-4 py-2 items-center"
-            >
-              <Text className="text-[#FF6B00] font-bold">📍 Sử dụng GPS hiện tại</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setShowLocationModal(false)}
+        onUpdateLocation={updateLocationByAddress}
+        onUseGPS={initializeLocation}
+        theme={theme}
+        colorScheme={colorScheme}
+      />
     </SafeAreaView>
   );
 }

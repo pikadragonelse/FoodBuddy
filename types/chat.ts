@@ -14,6 +14,21 @@ export interface ChatMetadata {
   keyword?: string;
   reason?: string;
   suggestedTags?: string[];
+  /** Danh sách quán ăn khi type là FIND_RESTAURANT */
+  restaurants?: ChatRestaurant[];
+}
+
+/** Thông tin quán cho chat UI */
+export interface ChatRestaurant {
+  id: string;
+  name: string;
+  address: string;
+  distance: number;
+  rating?: number;
+  reviewCount?: number;
+  photoUrl: string;
+  googleMapsUrl: string;
+  openNow?: boolean;
 }
 
 /** Response từ chat service */

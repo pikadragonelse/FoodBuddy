@@ -7,7 +7,7 @@ export const POPULAR_RECIPES: Omit<RecipePreview, "imageUrl">[] = [
   {
     id: "1",
     dishName: "Phở Bò",
-    englishName: "Vietnamese Beef Pho",
+    englishName: "Vietnamese Pho Beef Noodle Soup",
     description: "Món quốc hồn quốc túy Việt Nam",
     difficulty: "Trung bình",
     cookTime: "3 giờ",
@@ -15,7 +15,7 @@ export const POPULAR_RECIPES: Omit<RecipePreview, "imageUrl">[] = [
   {
     id: "2",
     dishName: "Bún Chả",
-    englishName: "Vietnamese Grilled Pork",
+    englishName: "Vietnamese Bun Cha Grilled Pork Noodle",
     description: "Đặc sản Hà Nội với thịt nướng thơm lừng",
     difficulty: "Dễ",
     cookTime: "45 phút",
@@ -23,7 +23,7 @@ export const POPULAR_RECIPES: Omit<RecipePreview, "imageUrl">[] = [
   {
     id: "3",
     dishName: "Cơm Tấm",
-    englishName: "Broken Rice",
+    englishName: "Saigon pork chop rice plate",
     description: "Bữa sáng đậm đà miền Nam",
     difficulty: "Dễ",
     cookTime: "30 phút",
@@ -31,7 +31,7 @@ export const POPULAR_RECIPES: Omit<RecipePreview, "imageUrl">[] = [
   {
     id: "4",
     dishName: "Bánh Mì",
-    englishName: "Vietnamese Sandwich",
+    englishName: "Vietnamese Banh Mi Sandwich",
     description: "Street food nổi tiếng thế giới",
     difficulty: "Dễ",
     cookTime: "20 phút",
@@ -39,7 +39,7 @@ export const POPULAR_RECIPES: Omit<RecipePreview, "imageUrl">[] = [
   {
     id: "5",
     dishName: "Gỏi Cuốn",
-    englishName: "Fresh Spring Rolls",
+    englishName: "Vietnamese Fresh Spring Rolls Shrimp",
     description: "Món khai vị thanh mát, healthy",
     difficulty: "Dễ",
     cookTime: "25 phút",
@@ -47,7 +47,7 @@ export const POPULAR_RECIPES: Omit<RecipePreview, "imageUrl">[] = [
   {
     id: "6",
     dishName: "Bún Bò Huế",
-    englishName: "Hue Beef Noodle",
+    englishName: "Vietnamese Bun Bo Hue Spicy Beef Noodle",
     description: "Cay nồng đậm đà xứ Huế",
     difficulty: "Khó",
     cookTime: "4 giờ",

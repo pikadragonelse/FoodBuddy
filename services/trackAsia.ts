@@ -68,7 +68,8 @@ export const searchNearbyRestaurants = async (
 
         if (data.error) {
             console.error("❌ SerpApi Error:", data.error);
-            return [];
+            // Throw error so it can be caught by error handling UI
+            throw new Error(data.error);
         }
 
         if (data.local_results) {
@@ -165,7 +166,7 @@ export const smartLocationSearch = async (
 
         if (data.error) {
             console.error("❌ SerpApi Smart Search Error:", data.error);
-            return null;
+            throw new Error(data.error);
         }
 
         const results = data.local_results;

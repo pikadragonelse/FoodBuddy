@@ -1,3 +1,4 @@
+import { ScreenHeader } from "@/components/common";
 import { Colors } from "@/constants/theme";
 import { cookbookStyles as styles } from "@/styles/cookbookStyles";
 import type { RecipePreview } from "@/types";
@@ -147,14 +148,11 @@ interface HeaderProps {
 }
 
 export const Header = ({ theme }: HeaderProps) => (
-  <View style={styles.header}>
-    <Text style={[styles.headerTitle, { color: theme.text }]}>
-      Công thức nấu ăn
-    </Text>
-    <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-      Học nấu món ngon mỗi ngày 👨‍🍳
-    </Text>
-  </View>
+  <ScreenHeader
+    title="Công thức nấu ăn"
+    subtitle="Học nấu món ngon mỗi ngày"
+    theme={theme}
+  />
 );
 
 // ========================

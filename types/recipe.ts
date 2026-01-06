@@ -37,6 +37,8 @@ export interface RecipeMeta {
 export interface RecipeDetails {
   dishName: string;
   englishName: string;
+  /** Từ khóa tiếng Anh tối ưu để tìm ảnh đẹp trên Unsplash (VD: "Vietnamese pho beef soup food photography") */
+  imageKeywords: string;
   description: string;
   meta: RecipeMeta;
   ingredients: IngredientItem[];

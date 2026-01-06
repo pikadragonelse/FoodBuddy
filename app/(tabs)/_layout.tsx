@@ -1,13 +1,14 @@
 import { Tabs } from "expo-router";
-import React from "react";
-import { Platform, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Animated, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol, IconSymbolName } from "@/components/ui/icon-symbol";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 
-// Custom Tab Icon with Active Circle Background
+// Animated Tab Icon with Scale Animation
 const TabIcon = ({
   name,
   color,
@@ -19,27 +20,60 @@ const TabIcon = ({
   focused: boolean;
   isDark: boolean;
 }) => {
+  const scaleAnim = useRef(new Animated.Value(focused ? 1 : 0.9)).current;
+  const bgOpacity = useRef(new Animated.Value(focused ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(scaleAnim, {
+        toValue: focused ? 1.05 : 1,
+        friction: 5,
+        tension: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bgOpacity, {
+        toValue: focused ? 1 : 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [focused]);
+
   return (
     <View
       style={{
         alignItems: "center",
         justifyContent: "center",
-        width: focused ? 52 : 40,
-        height: focused ? 52 : 40,
-        borderRadius: 26,
-        backgroundColor: focused
-          ? isDark
-            ? "rgba(255, 107, 0, 0.15)"
-            : "rgba(255, 107, 0, 0.1)"
-          : "transparent",
-        marginTop: focused ? -12 : 0, // Pop up effect for active
+        width: 36,
+        height: 36,
       }}
     >
-      <IconSymbol
-        size={focused ? 26 : 24}
-        name={name}
-        color={focused ? "#FF6B00" : color}
+      {/* Animated Background */}
+      <Animated.View
+        style={{
+          position: "absolute",
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          backgroundColor: isDark
+            ? "rgba(255, 107, 0, 0.15)"
+            : "rgba(255, 107, 0, 0.12)",
+          opacity: bgOpacity,
+          transform: [{ scale: scaleAnim }],
+        }}
       />
+      {/* Icon with Animation */}
+      <Animated.View
+        style={{
+          transform: [{ scale: scaleAnim }],
+        }}
+      >
+        <IconSymbol
+          size={22}
+          name={name}
+          color={focused ? "#FF6B00" : color}
+        />
+      </Animated.View>
     </View>
   );
 };
@@ -48,6 +82,11 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme ?? "light"];
   const isDark = colorScheme === "dark";
+  const insets = useSafeAreaInsets();
+
+  // Calculate tab bar height based on safe area
+  const tabBarHeight = 60 + insets.bottom;
+  const tabBarPaddingBottom = insets.bottom > 0 ? insets.bottom : 8;
 
   return (
     <Tabs
@@ -60,29 +99,25 @@ export default function TabLayout() {
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: "600",
-          marginTop: 2,
+          marginTop: 4,
         },
         tabBarStyle: {
-          position: "absolute",
-          bottom: Platform.OS === "ios" ? 28 : 16,
-          left: 16,
-          right: 16,
-          height: 72,
-          borderRadius: 24,
+          height: tabBarHeight,
           backgroundColor: isDark ? "#1E1E1E" : "#FFFFFF",
-          borderTopWidth: 0,
-          // Shadows
-          elevation: 12,
+          borderTopWidth: 1,
+          borderTopColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)",
+          // Subtle shadows
+          elevation: 8,
           shadowColor: "#000",
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: isDark ? 0.3 : 0.12,
-          shadowRadius: 16,
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: isDark ? 0.2 : 0.08,
+          shadowRadius: 8,
           // Layout
-          paddingBottom: 8,
-          paddingTop: 8,
+          paddingBottom: tabBarPaddingBottom,
+          paddingTop: 6,
         },
         tabBarItemStyle: {
-          paddingTop: 4,
+          paddingTop: 2,
         },
       }}
     >

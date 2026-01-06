@@ -211,6 +211,63 @@ export const clearImageCache = async (): Promise<void> => {
 };
 
 /**
+ * Clear cache for a specific keyword and fetch new image
+ */
+export const refreshImageForKeyword = async (keyword: string): Promise<string> => {
+  try {
+    const normalizedKey = normalizeKeyword(keyword);
+    const cacheKey = getCacheKey(keyword);
+    
+    // Clear from memory cache
+    memoryCache.delete(normalizedKey);
+    
+    // Clear from storage cache
+    await AsyncStorage.removeItem(cacheKey);
+    
+    console.log(`🔄 Cleared cache for: "${keyword}"`);
+    
+    // Fetch new image from Unsplash
+    if (UNSPLASH_ACCESS_KEY) {
+      console.log(`📸 Fetching new Unsplash image for: "${keyword}"`);
+      const response = await fetch(
+        `${UNSPLASH_API_URL}?query=${encodeURIComponent(keyword)}&per_page=10&orientation=landscape`, 
+        {
+          headers: {
+            'Authorization': `Client-ID ${UNSPLASH_ACCESS_KEY}`
+          }
+        }
+      );
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.results && data.results.length > 0) {
+          // Pick a random image from results for variety
+          const randomIndex = Math.floor(Math.random() * Math.min(data.results.length, 10));
+          const imageUrl = data.results[randomIndex].urls.regular;
+          console.log(`✅ New Unsplash Image Found: ${imageUrl}`);
+          
+          // Save to cache
+          await saveToCache(keyword, imageUrl);
+          
+          return imageUrl;
+        }
+      } else {
+        console.warn(`⚠️ Unsplash API Error: ${response.status}`);
+      }
+    }
+
+    // Fallback to LoremFlickr
+    const fallbackUrl = `https://loremflickr.com/800/600/${encodeURIComponent(keyword)}/food?random=${Date.now()}`;
+    await saveToCache(keyword, fallbackUrl);
+    return fallbackUrl;
+    
+  } catch (error) {
+    console.error('❌ Refresh Image Error:', error);
+    return `https://loremflickr.com/800/600/food?random=${Date.now()}`;
+  }
+};
+
+/**
  * Get cache statistics
  */
 export const getImageCacheStats = async (): Promise<{

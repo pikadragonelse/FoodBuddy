@@ -7,7 +7,8 @@ export type {
     ChatIntentType,
     ChatMessage,
     ChatMetadata,
-    ChatResponse
+    ChatResponse,
+    ChatRestaurant
 } from "./chat";
 
 // Database

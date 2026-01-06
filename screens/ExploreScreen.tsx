@@ -1,8 +1,8 @@
+import { ErrorScreen, ScreenHeader } from "@/components/common";
 import {
   ExploreCategories,
   ExploreResults,
   LocationModal,
-  SelectedTagsBar,
   SkeletonLoader
 } from "@/components/explore";
 import { Colors } from "@/constants/theme";
@@ -42,6 +42,8 @@ export default function ExploreScreen() {
     userCoords,
     userAddress,
     selectedCategories,
+    error,
+    errorType,
     handleSearch,
     handleSearchByTags,
     handleLoadMore,
@@ -50,7 +52,8 @@ export default function ExploreScreen() {
     handleRemoveTag,
     handleClearTags,
     initializeLocation,
-    updateLocationByAddress
+    updateLocationByAddress,
+    clearError,
   } = useExplore(params.q);
 
   return (
@@ -59,15 +62,14 @@ export default function ExploreScreen() {
       edges={["top"]}
     >
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>
-          Khám phá
-        </Text>
-        <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-          Tìm món ngon quanh bạn 📍
-        </Text>
-        
-        {/* Location Button */}
+      <ScreenHeader
+        title="Khám phá"
+        subtitle="Tìm món ngon quanh bạn"
+        theme={theme}
+      />
+
+      {/* Location Button */}
+      <View style={{ paddingHorizontal: 24 }}>
         <TouchableOpacity
           onPress={() => setShowLocationModal(true)}
           activeOpacity={0.7}
@@ -76,6 +78,8 @@ export default function ExploreScreen() {
             {
               backgroundColor: colorScheme === "dark" ? "rgba(34, 197, 94, 0.1)" : "rgba(220, 252, 231, 1)",
               borderColor: colorScheme === "dark" ? "rgba(34, 197, 94, 0.3)" : "rgba(187, 247, 208, 1)",
+              marginBottom: 24,
+              marginTop: 0,
             }
           ]}
         >
@@ -140,32 +144,64 @@ export default function ExploreScreen() {
         </View>
         <TouchableOpacity
           style={[styles.searchBtn, { backgroundColor: theme.tint }]}
-          onPress={() => handleSearch()}
+          onPress={() => selectedCategories.length > 0 ? handleSearchByTags() : handleSearch()}
+          disabled={isLoading}
         >
-          <Text style={styles.searchBtnText}>Tìm</Text>
+          <Text style={styles.searchBtnText}>
+            {isLoading ? "..." : selectedCategories.length > 0 ? `Tìm (${selectedCategories.length})` : "Tìm"}
+          </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Selected Tags Bar */}
-      <SelectedTagsBar
-        selectedCategories={selectedCategories}
-        onRemove={handleRemoveTag}
-        onClear={handleClearTags}
-        onSearch={handleSearchByTags}
-        isSearching={isLoading}
-        theme={theme}
-      />
+      {/* Selected Tags (below search bar) */}
+      {selectedCategories.length > 0 && (
+        <View style={styles.inlineTagsContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.inlineTagsScroll}
+          >
+            {selectedCategories.map((cat) => (
+              <View
+                key={cat.id}
+                style={[styles.inlineTag, { backgroundColor: cat.color }]}
+              >
+                <Text style={styles.inlineTagIcon}>{cat.icon}</Text>
+                <Text style={styles.inlineTagText}>{cat.name}</Text>
+                <TouchableOpacity
+                  onPress={() => handleRemoveTag(cat.id)}
+                  style={styles.inlineTagRemove}
+                >
+                  <Text style={styles.inlineTagRemoveText}>×</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </ScrollView>
+          <TouchableOpacity onPress={handleClearTags} style={styles.clearTagsBtn}>
+            <Text style={[styles.clearTagsText, { color: theme.textSecondary }]}>
+              Xóa
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Distance Filter */}
       {!hasSearched && (
-        <View style={styles.distanceSection}>
-          <Text style={[styles.distanceTitle, { color: theme.text }]}>
-            📍 Khoảng cách tìm kiếm
+        <View style={{ paddingHorizontal: 24, marginBottom: 16 }}>
+          <Text style={{ 
+            fontSize: 12, 
+            fontWeight: "700", 
+            color: theme.textSecondary,
+            textTransform: "uppercase",
+            letterSpacing: 1,
+            marginBottom: 12,
+          }}>
+            Khoảng cách: {searchRadius}km
           </Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.distanceScroll}
+            contentContainerStyle={{ flexDirection: "row", gap: 12 }}
           >
             {[2, 5, 10, 15, 20].map((km) => {
               const isSelected = searchRadius === km;
@@ -206,7 +242,20 @@ export default function ExploreScreen() {
       )}
 
       {/* Content */}
-      {isLoading ? (
+      {error && errorType ? (
+        <ErrorScreen
+          type={errorType}
+          onRetry={() => {
+            clearError();
+            if (selectedCategories.length > 0) {
+              handleSearchByTags();
+            } else if (searchQuery) {
+              handleSearch();
+            }
+          }}
+          theme={theme}
+        />
+      ) : isLoading ? (
         <SkeletonLoader theme={theme} />
       ) : hasSearched ? (
         <ExploreResults
