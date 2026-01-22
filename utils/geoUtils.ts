@@ -28,7 +28,7 @@ export const getCurrentLocation = async (): Promise<Coordinates | null> => {
       });
 
       // Manual timeout promise
-      const timeoutPromise = new Promise<never>((_, reject) => 
+      const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("Location timeout")), 5000)
       );
 
@@ -41,10 +41,10 @@ export const getCurrentLocation = async (): Promise<Coordinates | null> => {
       };
     } catch (error) {
       console.warn('⚠️ Getting fresh location failed/timeout, trying cached location...');
-      
+
       // 2. Fallback to last known position (Cached)
       const lastLocation = await Location.getLastKnownPositionAsync();
-      
+
       if (lastLocation) {
         console.log('✅ Using cached location');
         return {
@@ -52,7 +52,7 @@ export const getCurrentLocation = async (): Promise<Coordinates | null> => {
           longitude: lastLocation.coords.longitude,
         };
       }
-      
+
       throw error; // Re-throw if no cache available
     }
   } catch (error) {
@@ -122,7 +122,7 @@ export const calculateDistance = (
   lon1: number,
   lat2: number,
   lon2: number
-): string => {
+): number => {
   const R = 6371; // Radius of Earth in kilometers
   const dLat = toRadians(lat2 - lat1);
   const dLon = toRadians(lon2 - lon1);
@@ -137,8 +137,7 @@ export const calculateDistance = (
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const distance = R * c;
 
-  // Format to 1 decimal place
-  return distance.toFixed(1);
+  return distance;
 };
 
 // Helper: Convert degrees to radians

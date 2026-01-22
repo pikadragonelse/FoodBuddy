@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar } from 'react-native';
-import { AdEventType, InterstitialAd, TestIds } from 'react-native-google-mobile-ads';
+
+// Don't import the module at the top level - it will crash on web
+// Instead, we'll lazy-load it inside the hook
 
 // Use test ads in development, production ad unit in release
 const INTERSTITIAL_AD_UNIT_ID = __DEV__
-  ? TestIds.INTERSTITIAL
+  ? 'ca-app-pub-3940256099942544/1033173712' // Test ID fallback
   : 'ca-app-pub-4385587131002275/8954776618';
 
 // ⚠️ TEMPORARY: Set to false to disable interstitial ads during initial launch period
 // Change to true when ready to enable ads
+// Also disable on web since ads are not supported there
 const INTERSTITIAL_ENABLED = false;
 
 interface UseInterstitialAdOptions {
@@ -39,23 +42,39 @@ interface UseInterstitialAdReturn {
  */
 export function useInterstitialAd(options: UseInterstitialAdOptions = {}): UseInterstitialAdReturn {
   const { keywords = ['food', 'restaurant', 'dining'], loadOnMount = true } = options;
-  
+
   // If disabled, return dummy values without loading any ads
   if (!INTERSTITIAL_ENABLED) {
     return {
       isLoaded: false,
       isShowing: false,
       showAd: async () => false,
-      loadAd: () => {},
+      loadAd: () => { },
     };
   }
-  
+
   const [isLoaded, setIsLoaded] = useState(false);
   const [isShowing, setIsShowing] = useState(false);
-  const interstitialRef = useRef<InterstitialAd | null>(null);
+  const interstitialRef = useRef<any>(null);
 
   // Create interstitial ad instance
   useEffect(() => {
+    // Skip on web or if ads are disabled
+    if (Platform.OS === 'web' || !INTERSTITIAL_ENABLED) {
+      return;
+    }
+
+    // Lazy load the ads module only when needed
+    let AdEventType: any, InterstitialAd: any;
+    try {
+      const ads = require('react-native-google-mobile-ads');
+      AdEventType = ads.AdEventType;
+      InterstitialAd = ads.InterstitialAd;
+    } catch (error) {
+      console.log('[Ads] Failed to load ads module:', error);
+      return;
+    }
+
     const interstitial = InterstitialAd.createForAdRequest(INTERSTITIAL_AD_UNIT_ID, {
       keywords,
     });
@@ -92,7 +111,7 @@ export function useInterstitialAd(options: UseInterstitialAdOptions = {}): UseIn
     });
 
     // Event: Ad failed to load
-    const unsubscribeError = interstitial.addAdEventListener(AdEventType.ERROR, (error) => {
+    const unsubscribeError = interstitial.addAdEventListener(AdEventType.ERROR, (error: any) => {
       console.log('❌ [Interstitial] Ad failed to load:', error);
       setIsLoaded(false);
     });

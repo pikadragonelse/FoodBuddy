@@ -1,8 +1,24 @@
 import { calculateDistance } from '@/utils/geoUtils';
-import { getFromCache, saveToCache } from './cacheService';
+import { validateEnvironment } from './envService';
 import { generateSearchKeywords, matchPlacesWithMood } from './gemini';
+import {
+  appendToSearchCache,
+  getSearchCache,
+  saveRestaurant,
+  saveSearchCache
+} from './hybridCacheService'; // ✅ Use hybrid cache (SQLite + AsyncStorage)
 import { getUnsplashImage } from './imageService';
-import { getHighQualityUrl, getMapsURL, getPlaceDetail, searchNearbyRestaurants } from './trackAsia';
+import { getMapsURL, getPlaceDetail, searchNearbyRestaurants } from './trackAsia';
+
+// ✅ Helper: Extract photo reference from URL or return undefined
+const extractPhotoReference = (photoUrl?: string): string | undefined => {
+  if (!photoUrl) return undefined;
+  // If it's already a reference (no http), return as-is
+  if (!photoUrl.startsWith('http')) return photoUrl;
+  // Extract from Google Maps photo URL
+  const match = photoUrl.match(/photoreference=([^&]+)/);
+  return match ? match[1] : undefined;
+};
 
 // ========================
 // Types
@@ -38,13 +54,13 @@ export interface SmartFoodSuggestion {
 const calculateTier = (rating: number, reviewCount: number): number => {
   // Tier 1: Huyền thoại (Ngon & Nổi tiếng)
   if (rating >= 4.3 && reviewCount >= 500) return 1;
-  
+
   // Tier 2: Hidden Gem (Ngon xuất sắc nhưng ít người biết hơn)
   if (rating >= 4.5 && reviewCount >= 50) return 2;
-  
+
   // Tier 3: Uy tín (Ăn được, đông khách)
   if (rating >= 4.0 && reviewCount >= 100) return 3;
-  
+
   // Tier 4: Còn lại
   return 4;
 };
@@ -58,36 +74,44 @@ export const getSmartFoodSuggestions = async (
   userLng: number,
   tags: string[],
   forceRefresh: boolean = false,
-  radiusKm: number = 5 // Default radius 5km
+  radiusKm: number = 5, // Default radius 5km
+  varietyMode: boolean = false,
+  excludedIds: string[] = []
 ): Promise<SmartFoodSuggestion[]> => {
-  console.log('🚀 [SMART FLOW] Starting Google-First Discovery...');
+  // ✅ 0. Environment Check
+  validateEnvironment();
+
+  console.log(`🚀 [SMART FLOW] ${varietyMode ? 'DISCOVERY MODE' : 'Google-First Discovery'} Starting...`);
   console.log(`📍 Location: ${locationName} `);
   console.log(`🏷️ Tags: ${tags.join(', ')} `);
 
-  if (!forceRefresh) {
-    const cachedData = await getFromCache(locationName, tags);
+  let existingIds = new Set<string>(excludedIds);
+
+  if (!forceRefresh && !varietyMode) {
+    // Check local cache (location-based)
+    const cachedData = await getSearchCache(userLat, userLng, tags);
     if (cachedData) {
-      console.log('✅ [SMART FLOW] Returning cached data.');
+      console.log('✅ [SMART FLOW] Returning local cached data.');
       return cachedData;
+    }
+  } else if (varietyMode) {
+    console.log('🔄 [SMART FLOW] Discovery Mode: Fetching existing results to avoid them...');
+    const cachedData = await getSearchCache(userLat, userLng, tags);
+    if (cachedData) {
+      cachedData.forEach(s => existingIds.add(s.placeId));
+      console.log(`🚫 [SMART FLOW] Will exclude ${existingIds.size} existing restaurants.`);
     }
   } else {
     console.log('🔄 [SMART FLOW] Cache bypassed (Force Refresh)');
   }
 
   // 1. AI-Driven Keyword Expansion
-  console.log('🧠 [SMART FLOW] Expanding tags into smart keywords...');
-  const smartKeywords = await generateSearchKeywords(tags);
+  console.log(`🧠 [SMART FLOW] Expanding tags into ${varietyMode ? 'DISCOVERY' : 'smart'} keywords...`);
+  const smartKeywords = await generateSearchKeywords(tags, varietyMode);
   console.log(`💡 [SMART FLOW] Optimized keywords: ${smartKeywords.join(', ')}`);
 
   // 2. Multi-Keyword Search in Track-Asia (Parallel)
-  // Use user selected radius (convert to meters)
   const radius = radiusKm * 1000;
-
-  if (tags.some(t => t.toLowerCase().includes('hẹn hò') || t.toLowerCase().includes('sang'))) {
-    // Optional: We could still increase it slightly if needed, but let's respect user choice mostly
-    // or just log that we are using the user's radius
-  }
-
   console.log(`🌐 [SMART FLOW] Searching Track-Asia with multiple keywords within ${radius / 1000}km...`);
 
   const searchPromises = smartKeywords.map(kw => searchNearbyRestaurants(userLat, userLng, radius, kw));
@@ -109,46 +133,32 @@ export const getSmartFoodSuggestions = async (
   }
   console.log(`🔍 [SMART FLOW] Found ${rawPlaces.length} unique places across all keywords.`);
 
-  // Debug: Check open_now values
-  const openNowStats = rawPlaces.reduce((acc, p) => {
-    const key = p.open_now === true ? 'open' : p.open_now === false ? 'closed' : 'unknown';
-    acc[key] = (acc[key] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-  console.log(`📊 [DEBUG] Open status: ${JSON.stringify(openNowStats)}`);
-
-  // Filter out closed restaurants
+  // Filter out closed restaurants & already seen if in discovery mode
   const openPlaces = rawPlaces.filter(place => {
-    // If open_now is undefined, we keep it (assume open to avoid filtering too aggressively)
-    // If open_now is explicitly false, we filter it out
-    return place.open_now !== false;
+    if (place.open_now === false) return false;
+    if (existingIds.size > 0 && existingIds.has(place.place_id)) return false;
+    return true;
   });
 
-  // Temporarily: If no open places, use all places and warn user
   const placesToUse = openPlaces.length > 0 ? openPlaces : rawPlaces;
 
   if (openPlaces.length === 0) {
-    console.warn(`⚠️ [SMART FLOW] All ${rawPlaces.length} restaurants appear closed. Using all results anyway (may include closed restaurants).`);
+    console.warn(`⚠️ [SMART FLOW] No new/open restaurants found among ${rawPlaces.length} results.`);
   } else {
-    console.log(`🏪 [SMART FLOW] Filtered to ${openPlaces.length} open restaurants (removed ${rawPlaces.length - openPlaces.length} closed ones).`);
+    console.log(`🏪 [SMART FLOW] Filtered to ${openPlaces.length} potential restaurants (Removed ${rawPlaces.length - openPlaces.length} filtered).`);
   }
 
   // 3. Filter & Storytelling with Gemini (Top 25, Shuffled)
   const moodContext = `${tags.join(', ')} `;
   console.log(`🧠 [SMART FLOW] Asking Gemini to match places with mood: "${moodContext}"`);
 
-  // 3a. Prioritize High Quality Places
-  // Sort by Tier (1 -> 4) then Rating (desc)
   const sortedByQuality = placesToUse.sort((a, b) => {
     const tierA = calculateTier(a.rating || 0, a.user_ratings_total || 0);
     const tierB = calculateTier(b.rating || 0, b.user_ratings_total || 0);
-    
-    if (tierA !== tierB) return tierA - tierB; // Lower tier is better
-    return (b.rating || 0) - (a.rating || 0); // Higher rating is better
+    if (tierA !== tierB) return tierA - tierB;
+    return (b.rating || 0) - (a.rating || 0);
   });
 
-  // 3b. Smart Shuffle
-  // Take top 40 best places to ensure quality, but shuffle them to ensure variety
   const topQualityPool = sortedByQuality.slice(0, 40);
   const shuffledTopPlaces = topQualityPool.sort(() => 0.5 - Math.random());
 
@@ -167,51 +177,29 @@ export const getSmartFoodSuggestions = async (
   // 3. Hydrate & Format Results
   const hydrationPromises = geminiMatches.map(async (match, index) => {
     const originalPlace = placesToUse.find(p => p.place_id === match.placeId);
-    if (!originalPlace) {
-      console.warn(`⚠️ Gemini suggested place_id ${match.placeId} not found in original Track-Asia results.`);
-      return null;
-    }
-
-    // Dynamic Image Fetching: 
-    // 1. Try to get detailed photos (Menu/Food) from Place Details (SerpAPI)
-    // 2. Fallback to Thumbnail from Search Result
-    // 3. Last resort: Unsplash AI Image
+    if (!originalPlace) return null;
 
     let photoUrl = undefined;
 
     try {
-      // Fetch details for this specific place to get menu/food photos
-      // Only do this for final matches to save API calls
       const details = await getPlaceDetail(originalPlace.place_id);
-
       if (details) {
-        // Check for verified highlight photos first (usually better quality than menu scans)
+        // Google Maps API: details.photos is already an array of photo URLs
         if (details.photos && details.photos.length > 0) {
-          const firstPhoto = details.photos[0];
-          // Use helper to force high-res
-          const rawUrl = firstPhoto.image || firstPhoto.thumbnail;
-          photoUrl = getHighQualityUrl(rawUrl);
-          console.log(`📸 Found HIGHLIGHT photo for: "${originalPlace.name}"`);
-        }
-        // Fallback to menu if no photos found (rare)
-        else if (details.menu && details.menu.images && details.menu.images.length > 0) {
-          photoUrl = details.menu.images[0];
-          console.log(`📸 Found MENU photo for: "${originalPlace.name}"`);
+          photoUrl = details.photos[0]; // Already a full URL from getGooglePhotoUrl()
+          console.log(`📸 Found photo from Place Details for: "${originalPlace.name}"`);
         }
       }
     } catch (err) {
       console.warn("⚠️ Error fetching place details:", err);
     }
 
-    // Fallback to Search Thumbnail
-    if (!photoUrl && originalPlace.thumbnail) {
+    if (!photoUrl) {
       photoUrl = originalPlace.thumbnail;
-      console.log(`📸 Using thumbnail for: "${originalPlace.name}"`);
+      if (photoUrl) console.log(`📸 Using thumbnail for: "${originalPlace.name}"`);
     }
 
-    // Fallback to Unsplash
     if (!photoUrl) {
-      console.log(`📸 Real photo missing, fetching Unsplash for: "${match.dishRecommendation}"`);
       photoUrl = await getUnsplashImage(match.dishRecommendation);
     }
 
@@ -221,16 +209,16 @@ export const getSmartFoodSuggestions = async (
       reason: match.moodDescription,
       suggestedActivity: match.suggestedActivity,
       conversationStarter: match.conversationStarter,
-      restaurant: originalPlace.name,
-      address: originalPlace.vicinity || originalPlace.description || originalPlace.formatted_address || "Địa chỉ chưa xác định",
-      lat: originalPlace.geometry.location.lat,
-      lng: originalPlace.geometry.location.lng,
-      distance: parseFloat(calculateDistance(userLat, userLng, originalPlace.geometry.location.lat, originalPlace.geometry.location.lng)),
+      restaurant: originalPlace.name || originalPlace.title || "Nhà hàng",
+      address: originalPlace.vicinity || originalPlace.address || "Địa chỉ chưa xác định",
+      lat: originalPlace.geometry?.location?.lat || 0,
+      lng: originalPlace.geometry?.location?.lng || 0,
+      distance: parseFloat(calculateDistance(userLat, userLng, originalPlace.geometry?.location?.lat || 0, originalPlace.geometry?.location?.lng || 0)),
       rating: originalPlace.rating || undefined,
-      reviewCount: originalPlace.user_ratings_total || undefined,
+      reviewCount: originalPlace.user_ratings_total || originalPlace.reviews || undefined,
       photoUrl,
       placeId: originalPlace.place_id,
-      googleMapsUrl: getMapsURL(originalPlace.geometry.location.lat, originalPlace.geometry.location.lng, originalPlace.name),
+      googleMapsUrl: getMapsURL(originalPlace.geometry?.location?.lat || 0, originalPlace.geometry?.location?.lng || 0, originalPlace.name || originalPlace.title || "Nhà hàng"),
       openNow: originalPlace.open_now,
       priceRange: 'Tùy món',
       keywords: {
@@ -250,8 +238,27 @@ export const getSmartFoodSuggestions = async (
 
   console.log(`✅[SMART FLOW] Done.Found ${finalSuggestions.length} final suggestions.`);
 
-  // 4. Save to Cache
-  await saveToCache(locationName, tags, finalSuggestions);
+  if (varietyMode) {
+    await appendToSearchCache(userLat, userLng, tags, finalSuggestions, locationName);
+  } else {
+    await saveSearchCache(userLat, userLng, tags, finalSuggestions, locationName);
+  }
+
+  await Promise.all(
+    finalSuggestions.map(s => saveRestaurant({
+      placeId: s.placeId,
+      name: s.restaurant,
+      address: s.address,
+      lat: s.lat,
+      lng: s.lng,
+      rating: s.rating,
+      reviewCount: s.reviewCount,
+      photoReference: extractPhotoReference(s.photoUrl),
+      openNow: s.openNow,
+      priceRange: s.priceRange,
+      tags,
+    }))
+  );
 
   return finalSuggestions;
 };

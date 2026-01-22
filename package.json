@@ -11,7 +11,9 @@
     "lint": "expo lint",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:pg:push": "drizzle-kit push --config=drizzle-pg.config.ts",
+    "db:studio": "drizzle-kit studio",
+    "api": "ts-node api/server.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -22,6 +24,8 @@
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
     "@supabase/supabase-js": "^2.89.0",
+    "@types/pg": "^8.16.0",
+    "cors": "^2.8.5",
     "drizzle-orm": "^0.45.1",
     "expo": "~54.0.29",
     "expo-av": "^16.0.8",
@@ -40,8 +44,10 @@
     "expo-symbols": "~1.0.8",
     "expo-system-ui": "~6.0.9",
     "expo-web-browser": "~15.0.10",
+    "express": "^5.2.1",
     "lottie-react-native": "~7.3.1",
     "nativewind": "^2.0.11",
+    "pg": "^8.16.3",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
@@ -56,11 +62,14 @@
     "tailwindcss": "^3.3.2"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
     "@types/react": "~19.1.0",
     "babel-plugin-inline-import": "^3.0.0",
     "drizzle-kit": "^0.31.8",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "ts-node": "^10.9.2",
     "typescript": "~5.9.2"
   },
   "private": true

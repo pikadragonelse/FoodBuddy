@@ -12,7 +12,8 @@ import type {
 import { GoogleGenAI, Type } from "@google/genai";
 import { cacheRecipe, getCachedRecipe, isCacheValid } from "../db/utils";
 import { getUnsplashImage } from "./imageService";
-import { supabase, type SupabaseRecipe } from "./supabaseClient";
+
+
 
 // Re-export types for backward compatibility
 export type {
@@ -312,24 +313,20 @@ async function saveToCloud(
   aiData: RecipeDetails,
 ): Promise<void> {
   try {
-    const newRecord: SupabaseRecipe = {
-      slug,
-      name,
-      ai_data: aiData,
-    };
+    const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/api/recipes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug, name, ai_data: aiData }),
+    });
 
-    const { error } = await supabase
-      .from('recipes')
-      .upsert(newRecord, { onConflict: 'slug' });
-
-    if (error) {
-      console.warn(`⚠️ [Cloud] Failed to save recipe:`, error);
+    if (!response.ok) {
+      console.warn(`⚠️ [Cloud] Failed to save recipe: ${response.statusText}`);
     } else {
       console.log(`☁️ [Cloud] Recipe saved: ${slug}`);
     }
+
   } catch (error) {
     console.warn(`⚠️ [Cloud] Error saving to cloud:`, error);
-    // Không throw - recipe vẫn có thể dùng được
   }
 }
 
@@ -353,13 +350,13 @@ export const fetchRecipeDetails = async (
 ): Promise<RecipeDetails> => {
   const { onSourceChange, forceRefresh = false, cookingMode = 'home' } = options || {};
   let slug = generateSlug(dishName);
-  
+
   // Append mode to slug to separate cache for Home vs Restaurant
   // Home mode keeps original slug for backward compatibility
   if (cookingMode === 'restaurant') {
     slug += '-restaurant';
   }
-  
+
   console.log(`📚 [Recipe] Fetching: "${dishName}" (slug: ${slug}, mode: ${cookingMode})`);
 
   // ========================
@@ -368,7 +365,7 @@ export const fetchRecipeDetails = async (
   if (!forceRefresh) {
     try {
       const cacheValid = await isCacheValid(slug, CACHE_MAX_AGE_MS);
-      
+
       if (cacheValid) {
         const cached = await getCachedRecipe(slug);
         if (cached && cached.aiData) {
@@ -387,27 +384,23 @@ export const fetchRecipeDetails = async (
   // ========================
   if (!forceRefresh) {
     try {
-      console.log(`☁️ [Cloud] Checking Supabase for: ${slug}`);
+      console.log(`☁️ [Cloud] Checking API for: ${slug}`);
       onSourceChange?.('cloud');
-      
-      const { data, error } = await supabase
-        .from('recipes')
-        .select('*')
-        .eq('slug', slug)
-        .single();
 
-      if (error && error.code !== 'PGRST116') {
-        console.warn(`⚠️ [Cloud] Query error:`, error);
+      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/api/recipes/${slug}`);
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.ai_data) {
+          console.log(`✅ [Cloud Cache Hit] Recipe found in API: ${slug}`);
+
+          // Lưu vào Local Cache để lần sau dùng
+          await saveToLocalCache(slug, data.name, data.ai_data);
+
+          return data.ai_data as RecipeDetails;
+        }
       }
 
-      if (data && data.ai_data) {
-        console.log(`✅ [Cloud Cache Hit] Recipe found in Supabase: ${slug}`);
-        
-        // Lưu vào Local Cache để lần sau dùng
-        await saveToLocalCache(slug, data.name, data.ai_data);
-        
-        return data.ai_data as RecipeDetails;
-      }
     } catch (error) {
       console.warn(`⚠️ [Cloud] Connection error, falling back to AI:`, error);
     }
@@ -418,14 +411,14 @@ export const fetchRecipeDetails = async (
   // ========================
   console.log(`🤖 [AI] No cache found, generating new recipe...`);
   onSourceChange?.('ai');
-  
+
   const recipe = await generateRecipeFromAI(dishName, cookingMode);
-  
+
   // ========================
   // STEP 4: Parallel Save (Lưu song song vào cả 2 nơi)
   // ========================
   console.log(`💾 [Save] Saving recipe to both Local and Cloud...`);
-  
+
   // Lưu song song để tiết kiệm thời gian
   await Promise.all([
     saveToLocalCache(slug, recipe.dishName, recipe),

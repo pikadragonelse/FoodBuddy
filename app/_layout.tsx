@@ -1,7 +1,7 @@
 import {
-    DarkTheme,
-    DefaultTheme,
-    ThemeProvider,
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider,
 } from "@react-navigation/native";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -13,6 +13,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { initDB } from "@/db";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { initHybridCache } from "@/services/hybridCacheService";
 
 // Giữ splash screen cho đến khi app ready
 SplashScreen.preventAutoHideAsync();
@@ -32,10 +33,16 @@ export default function RootLayout() {
         console.log("🚀 [App] Initializing database...");
         await initDB();
         console.log("✅ [App] Database ready!");
+
+        // ✅ Initialize SQLite cache
+        console.log("🚀 [App] Initializing SQLite cache...");
+        await initHybridCache();
+        console.log("✅ [App] SQLite cache ready!");
+
         setIsDBReady(true);
       } catch (error: any) {
-        console.error("❌ [App] Failed to initialize database:", error);
-        setDBError(error.message || "Database initialization failed");
+        console.error("❌ [App] Failed to initialize:", error);
+        setDBError(error.message || "Initialization failed");
         // Vẫn cho app tiếp tục chạy, nhưng cache sẽ không hoạt động
         setIsDBReady(true);
       } finally {

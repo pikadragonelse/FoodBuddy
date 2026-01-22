@@ -1,5 +1,7 @@
-const SERP_API_KEY = process.env.EXPO_PUBLIC_SERP_API_KEY;
-const BASE_URL = "https://serpapi.com/search.json";
+const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+const PLACES_API_BASE_URL = "https://maps.googleapis.com/maps/api/place";
+
+import { getPlaceDetailCache, savePlaceDetailCache } from "./hybridCacheService";
 
 // Helper: Convert Google Image URL to High Res
 export const getHighQualityUrl = (url: string | undefined): string | undefined => {
@@ -21,6 +23,11 @@ export const getHighQualityUrl = (url: string | undefined): string | undefined =
     return `${url}=w1080-h1080-k-no`;
 };
 
+// Helper: Get photo URL from Google Places photo reference
+const getGooglePhotoUrl = (photoReference: string, maxWidth: number = 1080): string => {
+    return `${PLACES_API_BASE_URL}/photo?maxwidth=${maxWidth}&photo_reference=${photoReference}&key=${GOOGLE_MAPS_API_KEY}`;
+};
+
 export interface TrackAsiaPlace {
     place_id: string;
     name: string;
@@ -39,182 +46,242 @@ export interface TrackAsiaPlace {
 }
 
 /**
- * Searches for nearby restaurants using SerpApi (Google Maps Engine)
- * Replaces Track-Asia implementation.
+ * Searches for nearby restaurants using Google Maps Places API (Nearby Search)
+ * Supports pagination to get up to 60 results (3 pages x 20 results)
  */
 export const searchNearbyRestaurants = async (
     lat: number,
     lng: number,
-    radius: number = 5000, // SerpApi relies on zoom level in 'll' parameter, roughly mapping to radius
-    keyword: string = "restaurant"
+    radius: number = 5000,
+    keyword: string = "restaurant",
+    maxPages: number = 3 // Get up to 3 pages (60 results max)
 ): Promise<any[]> => {
-    if (!SERP_API_KEY) {
-        console.warn("⚠️ Missing SERP_API_KEY (EXPO_PUBLIC_SERP_API_KEY)");
+    if (!GOOGLE_MAPS_API_KEY) {
+        console.warn("⚠️ Missing GOOGLE_MAPS_API_KEY (EXPO_GOOGLE_MAPS_API_KEY)");
         return [];
     }
 
     try {
-        // Construct LL parameter. Zoom 14 is roughly city/district level, 15 is neighborhood.
-        // We can approximate radius by zoom, but standard 14z-15z is good for "nearby".
-        const zoom = radius < 2000 ? "15z" : "14z";
-        const ll = `@${lat},${lng},${zoom}`;
+        const location = `${lat},${lng}`;
+        let allResults: any[] = [];
+        let pageToken: string | undefined = undefined;
+        let currentPage = 0;
 
-        const url = `${BASE_URL}?engine=google_maps&q=${encodeURIComponent(keyword)}&ll=${ll}&type=search&api_key=${SERP_API_KEY}&hl=vi`;
+        console.log(`🔍 [GOOGLE MAPS API SEARCH]: "${keyword}" at ${location}, radius: ${radius}m (${(radius / 1000).toFixed(1)}km)`);
+        console.log(`📄 [PAGINATION] Fetching up to ${maxPages} pages...`);
 
-        console.log(`🔍 [SERP-API SEARCH]: "${keyword}" at ${ll}`);
+        // Fetch multiple pages
+        while (currentPage < maxPages) {
+            // Build URL with pagetoken if available
+            let url = `${PLACES_API_BASE_URL}/nearbysearch/json?location=${location}&radius=${radius}&type=restaurant&keyword=${encodeURIComponent(keyword)}&language=vi&key=${GOOGLE_MAPS_API_KEY}`;
 
-        const response = await fetch(url);
-        const data = await response.json();
-
-        if (data.error) {
-            console.error("❌ SerpApi Error:", data.error);
-            // Throw error so it can be caught by error handling UI
-            throw new Error(data.error);
-        }
-
-        if (data.local_results) {
-            // Debug: Log complete structure to find photos/menu and verify location
-            if (data.local_results.length > 0) {
-                const sample = data.local_results[0];
-                console.log(`🔍 [DEBUG SERP] Full Object Keys:`, Object.keys(sample));
-                console.log(`🔍 [DEBUG SERP] Photos field:`, sample.photos ? 'Found' : 'Missing', sample.photos);
-                console.log(`🔍 [DEBUG SERP] Images field:`, sample.images ? 'Found' : 'Missing', sample.images);
-                console.log(`🔍 [DEBUG SERP] Menu field:`, sample.menu);
-                console.log(`🔍 [DEBUG SERP] GPS:`, sample.gps_coordinates);
-                console.log(`🔍 [DEBUG SERP] Thumbnail:`, sample.thumbnail);
-                console.log(`🔍 [DEBUG URL] Used URL:`, url);
+            if (pageToken) {
+                url += `&pagetoken=${pageToken}`;
+                // Google requires a short delay before using pagetoken
+                await new Promise(resolve => setTimeout(resolve, 2000));
             }
 
-            // Map SerpApi results to TrackAsiaPlace structure for compatibility
-            return data.local_results.map((result: any) => {
-                // Smart open_now mapping based on Vietnamese patterns:
-                // - "Mở cửa" / "Open" / "Sắp đóng cửa" → true (open or closing soon)
-                // - "Đã đóng cửa" / "Closed" → false (closed)
-                // - undefined or other → undefined (unknown)
-                let openNow: boolean | undefined = undefined;
-                if (result.open_state) {
-                    const state = result.open_state.toLowerCase();
+            const response = await fetch(url);
+            const data = await response.json();
 
-                    // Priority 1: Check if explicitly closed
-                    if (state.startsWith("đã đóng cửa") || state.startsWith("đóng cửa")) {
-                        openNow = false;
+            if (data.status === "REQUEST_DENIED") {
+                console.error("❌ Google Maps API Error:", data.error_message || data.status);
+                console.error("   Make sure Places API is enabled in Google Cloud Console");
+                break;
+            }
+
+            if (data.status === "INVALID_REQUEST" && pageToken) {
+                console.warn("⚠️ Invalid pagetoken, stopping pagination");
+                break;
+            }
+
+            if (data.status !== "OK" && data.status !== "ZERO_RESULTS") {
+                console.error("❌ Google Maps API Error:", data.status, data.error_message);
+                break;
+            }
+
+            if (data.results && data.results.length > 0) {
+                currentPage++;
+                console.log(`� [PAGE ${currentPage}] Found ${data.results.length} results`);
+
+                // Map results
+                const mappedResults = data.results.map((result: any) => {
+                    // Get photo URL from first photo if available
+                    let thumbnail: string | undefined = undefined;
+                    if (result.photos && result.photos.length > 0) {
+                        thumbnail = getGooglePhotoUrl(result.photos[0].photo_reference);
                     }
-                    // Priority 2: Check if closing soon (still open!)
-                    else if (state.includes("sắp đóng cửa")) {
-                        openNow = true;
-                    }
-                    // Priority 3: Check if open
-                    else if (state.includes("mở cửa")) {
-                        openNow = true;
-                    }
-                    // English fallbacks
-                    else if (state.includes("closed") && !state.includes("closing")) {
-                        openNow = false;
-                    } else if (state.includes("open") && !state.includes("closed")) {
-                        openNow = true;
-                    }
+
+                    return {
+                        place_id: result.place_id,
+                        name: result.name,
+                        description: result.vicinity || result.formatted_address || "",
+                        geometry: {
+                            location: {
+                                lat: result.geometry?.location?.lat || 0,
+                                lng: result.geometry?.location?.lng || 0,
+                            }
+                        },
+                        rating: result.rating,
+                        user_ratings_total: result.user_ratings_total,
+                        open_now: result.opening_hours?.open_now,
+                        thumbnail: thumbnail
+                    };
+                });
+
+                allResults = allResults.concat(mappedResults);
+
+                // Check if there's a next page
+                if (data.next_page_token && currentPage < maxPages) {
+                    pageToken = data.next_page_token;
+                    console.log(`📄 [PAGINATION] Next page token available, fetching page ${currentPage + 1}...`);
+                } else {
+                    // No more pages
+                    break;
                 }
-
-                return {
-                    place_id: result.place_id,
-                    name: result.title,
-                    description: result.address,
-                    geometry: {
-                        location: {
-                            lat: result.gps_coordinates?.latitude || 0,
-                            lng: result.gps_coordinates?.longitude || 0,
-                        }
-                    },
-                    rating: result.rating,
-                    user_ratings_total: result.reviews,
-                    open_now: openNow,
-                    thumbnail: getHighQualityUrl(result.thumbnail)
-                };
-            });
-        } else {
-            // Sometimes results are in place_results (if single match) or other fields
-            return [];
+            } else {
+                console.log(`ℹ️ No results found for "${keyword}" at ${location}`);
+                break;
+            }
         }
 
+        console.log(`✅ [TOTAL] Fetched ${allResults.length} results across ${currentPage} page(s)`);
+        return allResults;
+
     } catch (error) {
-        console.error("❌ Network Error calling SerpApi:", error);
+        console.error("❌ Network Error calling Google Maps API:", error);
         return [];
     }
 };
 
 /**
- * Searches for a specific place using keyword (Text Search via SerpApi)
+ * Searches for a specific place using keyword (Text Search via Google Maps Places API)
  */
 export const smartLocationSearch = async (
     query: string,
     lat: number,
     lng: number
 ): Promise<any> => {
-    if (!SERP_API_KEY) {
-        console.warn("⚠️ Missing SERP_API_KEY");
+    if (!GOOGLE_MAPS_API_KEY) {
+        console.warn("⚠️ Missing GOOGLE_MAPS_API_KEY");
         return null;
     }
 
     try {
-        const ll = `@${lat},${lng},14z`;
-        const url = `${BASE_URL}?engine=google_maps&q=${encodeURIComponent(query)}&ll=${ll}&type=search&api_key=${SERP_API_KEY}&hl=vi`;
+        const location = `${lat},${lng}`;
+        // Using Text Search (findplacefromtext or textsearch)
+        // textsearch is more flexible for general queries
+        const url = `${PLACES_API_BASE_URL}/textsearch/json?query=${encodeURIComponent(query)}&location=${location}&radius=5000&language=vi&key=${GOOGLE_MAPS_API_KEY}`;
 
-        console.log(`🔍 [SERP-API TEXT SEARCH]: "${query}"`);
+        console.log(`🔍 [GOOGLE MAPS TEXT SEARCH]: "${query}"`);
 
         const response = await fetch(url);
         const data = await response.json();
 
-        if (data.error) {
-            console.error("❌ SerpApi Smart Search Error:", data.error);
-            throw new Error(data.error);
+        if (data.status === "REQUEST_DENIED") {
+            console.error("❌ Google Maps Text Search Error:", data.error_message || data.status);
+            return null;
         }
 
-        const results = data.local_results;
+        if (data.status !== "OK" && data.status !== "ZERO_RESULTS") {
+            console.error("❌ Google Maps Text Search Error:", data.status, data.error_message);
+            return null;
+        }
+
+        const results = data.results;
 
         if (results && results.length > 0) {
             const place = results[0];
+
+            // Get photo URL from first photo if available
+            let thumbnail: string | undefined = undefined;
+            if (place.photos && place.photos.length > 0) {
+                thumbnail = getGooglePhotoUrl(place.photos[0].photo_reference);
+            }
+
             return {
-                name: place.title,
-                address: place.address,
-                lat: place.gps_coordinates?.latitude || 0,
-                lng: place.gps_coordinates?.longitude || 0,
+                name: place.name,
+                address: place.formatted_address || place.vicinity || "",
+                lat: place.geometry?.location?.lat || 0,
+                lng: place.geometry?.location?.lng || 0,
                 place_id: place.place_id,
-                distance: 0, // Distance calculation requires user location. 
-                // Callers usually calculate distance themselves or we can add helper if we have user coords passed in (we do have lat/lng passed as context).
-                // Ideally we calculate it here, but strict compatibility just needs standard return.
-                thumbnail: getHighQualityUrl(place.thumbnail)
+                distance: 0, // Distance calculation can be added if needed
+                thumbnail: thumbnail
             };
         }
         return null;
     } catch (error) {
-        console.error("❌ SerpApi Smart Search Error:", error);
+        console.error("❌ Google Maps Text Search Error:", error);
         return null;
     }
 };
 
 /**
- * Gets place details from SerpApi (if needed)
- * Mapped to return generic object
+ * Gets place details from Google Maps Places API
+ * Returns detailed information about a specific place
  */
 export const getPlaceDetail = async (placeId: string): Promise<any> => {
-    if (!SERP_API_KEY) return null;
+    if (!GOOGLE_MAPS_API_KEY) return null;
     try {
-        // SerpApi Place Detail uses place_id parameter (or data_id/lsig)
-        // Usually for Place Detail we might use Google Place API directly or SerpApi implementation.
-        // For SerpApi, we can search by place_id using q=... or specific params if supported, 
-        // but 'place_id' is a supported parameter for engine=google_maps?
-        // Actually, checking docs: engine=google_maps supports place_id.
+        // 1. Check cache first
+        const cached = await getPlaceDetailCache(placeId);
+        if (cached) {
+            console.log(`📦 [CACHE HIT] Place detail for ${placeId}`);
+            return cached;
+        }
 
-        const url = `${BASE_URL}?engine=google_maps&place_id=${placeId}&api_key=${SERP_API_KEY}&hl=vi`;
+        console.log(`🔍 [GOOGLE MAPS PLACE DETAILS]: Fetching details for ${placeId}`);
+
+        const url = `${PLACES_API_BASE_URL}/details/json?place_id=${placeId}&fields=name,formatted_address,geometry,rating,user_ratings_total,opening_hours,photos,reviews,formatted_phone_number,website,price_level,types&language=vi&key=${GOOGLE_MAPS_API_KEY}`;
+
         const response = await fetch(url);
         const data = await response.json();
 
-        if (data.place_results) {
-            return data.place_results;
+        if (data.status === "REQUEST_DENIED") {
+            console.error("❌ Google Maps Place Details Error:", data.error_message || data.status);
+            return null;
+        }
+
+        if (data.status !== "OK") {
+            console.error("❌ Google Maps Place Details Error:", data.status, data.error_message);
+            return null;
+        }
+
+        if (data.result) {
+            // Transform to match expected structure
+            const result = data.result;
+
+            // Get all photo URLs if available
+            const photos = result.photos?.map((photo: any) =>
+                getGooglePhotoUrl(photo.photo_reference)
+            ) || [];
+            console.log(`📸 [PLACE DETAILS] ${result.name}: Found ${photos.length} photos`);
+            if (photos.length > 0) console.log(`📸 [FIRST PHOTO] ${photos[0].substring(0, 80)}...`);
+
+            const placeDetail = {
+                place_id: placeId,
+                name: result.name,
+                address: result.formatted_address,
+                location: result.geometry?.location,
+                rating: result.rating,
+                user_ratings_total: result.user_ratings_total,
+                opening_hours: result.opening_hours,
+                photos: photos,
+                reviews: result.reviews,
+                phone: result.formatted_phone_number,
+                website: result.website,
+                price_level: result.price_level,
+                types: result.types
+            };
+
+            // 2. Save to cache
+            await savePlaceDetailCache(placeId, placeDetail);
+
+            return placeDetail;
         }
         return null;
     } catch (error) {
-        console.error("❌ SerpApi Details Error:", error);
+        console.error("❌ Google Maps Place Details Error:", error);
         return null;
     }
 };
@@ -224,7 +291,8 @@ export const getPlaceDetail = async (placeId: string): Promise<any> => {
  * This allows users to open the location in Google Maps 
  */
 export const getMapsURL = (lat: number, lng: number, name: string): string => {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}&location=${lat},${lng}`;
+    const safeName = name || "Nhà hàng";
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(safeName)}&location=${lat},${lng}`;
 };
 
 /**

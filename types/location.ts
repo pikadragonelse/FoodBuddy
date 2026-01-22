@@ -38,3 +38,51 @@ export interface GroundedRestaurant {
   placeId?: string;
   photoUrl?: string;
 }
+
+// ========================
+// Local Cache Types
+// ========================
+
+/** Cached location metadata */
+export interface CachedLocation {
+  key: string; // "lat_lng" rounded to 3 decimals
+  name: string; // "Quận 1, TP.HCM"
+  lat: number;
+  lng: number;
+  lastUsed: number; // timestamp
+  searchCount: number;
+  isFavorite: boolean;
+}
+
+/** Location metadata storage */
+export interface LocationMetadata {
+  locations: CachedLocation[];
+  maxLocations: number;
+}
+
+/** Cached restaurant data */
+export interface CachedRestaurant {
+  placeId: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  rating?: number;
+  reviewCount?: number;
+  photoReference?: string; // ✅ CRITICAL: Store reference only, not URL (Google Terms compliance)
+  openNow?: boolean;
+  priceRange?: string;
+  tags?: string[]; // ✅ Search keywords for cache filtering
+  lastUpdated: number;
+  expiresAt: number;
+}
+
+/** Cache statistics */
+export interface CacheStats {
+  totalSearches: number;
+  totalRestaurants: number;
+  totalLocations: number;
+  cacheSize: number; // bytes
+  oldestEntry: number; // timestamp
+  newestEntry: number; // timestamp
+}

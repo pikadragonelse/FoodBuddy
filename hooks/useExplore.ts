@@ -1,14 +1,14 @@
 import { ErrorType, getErrorType } from "@/components/common";
 import { useInterstitialAd } from "@/hooks/useInterstitialAd";
 import {
-    BUDGET_CATEGORIES,
-    CategoryItem,
-    ExploreResult,
-    MEAL_CATEGORIES,
-    MOOD_CATEGORIES,
-    OCCASION_CATEGORIES,
-    searchByCategory,
-    searchByKeyword,
+  BUDGET_CATEGORIES,
+  CategoryItem,
+  ExploreResult,
+  MEAL_CATEGORIES,
+  MOOD_CATEGORIES,
+  OCCASION_CATEGORIES,
+  searchByCategory,
+  searchByKeyword,
 } from "@/services/exploreService";
 import { getAddressFromCoords, getCoordsFromAddress, getCurrentLocation } from "@/utils/geoUtils";
 import { useEffect, useState } from "react";
@@ -28,7 +28,9 @@ export const useExplore = (initialQuery?: string) => {
     keyword?: string;
     category?: CategoryItem;
   } | null>(null);
+  const [allMatchedResults, setAllMatchedResults] = useState<ExploreResult[]>([]);
   const [loadMoreCount, setLoadMoreCount] = useState(0);
+  const PAGE_SIZE = 12;
 
   // State: Error handling
   const [error, setError] = useState<Error | null>(null);
@@ -119,15 +121,25 @@ export const useExplore = (initialQuery?: string) => {
     setSelectedTags(new Set());
     setError(null);
     setErrorType(null);
+    setResults([]); // Clear previous results for a new search
 
     try {
       const data = await searchByKeyword(
         searchTerm,
         userCoords.lat,
         userCoords.lng,
-        searchRadius
+        searchRadius,
+        (partialData) => {
+          // Optimistic UI for fast response
+          setResults(prev => {
+            const existingIds = new Set(prev.map(r => r.placeId));
+            const unique = partialData.filter(r => !existingIds.has(r.placeId));
+            return [...prev, ...unique].slice(0, PAGE_SIZE);
+          });
+        }
       );
-      setResults(data);
+      setAllMatchedResults(data);
+      setResults(data.slice(0, PAGE_SIZE));
       setLastSearchContext({ type: 'keyword', keyword: searchTerm });
       setError(null);
     } catch (err: any) {
@@ -152,7 +164,7 @@ export const useExplore = (initialQuery?: string) => {
 
     try {
       const combinedPrompt = selectedCategories.map((cat) => cat.prompt).join(", ");
-      
+
       const virtualCategory: CategoryItem = {
         id: "multi-select",
         name: selectedCategories.map((c) => c.name).join(" + "),
@@ -162,14 +174,23 @@ export const useExplore = (initialQuery?: string) => {
       };
 
       console.log(`🏷️ [Multi-Tag Search] ${virtualCategory.name}`);
+      setResults([]); // Clear previous results
 
       const data = await searchByCategory(
         virtualCategory,
         userCoords.lat,
         userCoords.lng,
-        searchRadius
+        searchRadius,
+        (partialData) => {
+          setResults(prev => {
+            const existingIds = new Set(prev.map(r => r.placeId));
+            const unique = partialData.filter(r => !existingIds.has(r.placeId));
+            return [...prev, ...unique].slice(0, PAGE_SIZE);
+          });
+        }
       );
-      setResults(data);
+      setAllMatchedResults(data);
+      setResults(data.slice(0, PAGE_SIZE));
       setLastSearchContext({ type: 'category', category: virtualCategory });
       setError(null);
     } catch (err: any) {
@@ -185,39 +206,86 @@ export const useExplore = (initialQuery?: string) => {
   const handleLoadMore = async () => {
     if (!userCoords || !lastSearchContext || isLoadingMore) return;
 
+    // ✅ Pagination logic: If we have more matched results, just show them
+    if (results.length < allMatchedResults.length) {
+      console.log(`📄 [PAGINATION] Showing next page (${results.length} -> ${results.length + PAGE_SIZE})`);
+      const nextBatch = allMatchedResults.slice(results.length, results.length + PAGE_SIZE);
+      setResults(prev => [...prev, ...nextBatch]);
+
+      // Ad logic
+      const newCount = loadMoreCount + 1;
+      setLoadMoreCount(newCount);
+      if (newCount % 2 === 0 && isAdLoaded) {
+        showInterstitialAd();
+      }
+      return;
+    }
+
+    // ✅ If no more AI results, we COULD try to fetch more from API (existing logic)
     setIsLoadingMore(true);
     try {
+      console.log('🌐 [EXPLORE] No more AI results, fetching additional from API/Cache...');
       let newResults: ExploreResult[] = [];
-      
+      const excludedIds = results.map(r => r.placeId).filter(id => !!id);
+
       if (lastSearchContext.type === 'keyword' && lastSearchContext.keyword) {
         newResults = await searchByKeyword(
           lastSearchContext.keyword,
           userCoords.lat,
           userCoords.lng,
-          searchRadius
+          searchRadius,
+          (partialData) => {
+            setResults(prev => {
+              const existingIds = new Set(prev.map(r => r.placeId));
+              const unique = partialData.filter(r => !existingIds.has(r.placeId));
+              return [...prev, ...unique];
+            });
+          },
+          excludedIds
         );
       } else if (lastSearchContext.type === 'category' && lastSearchContext.category) {
         newResults = await searchByCategory(
           lastSearchContext.category,
           userCoords.lat,
           userCoords.lng,
-          searchRadius
+          searchRadius,
+          (partialData) => {
+            setResults(prev => {
+              const existingIds = new Set(prev.map(r => r.placeId));
+              const unique = partialData.filter(r => !existingIds.has(r.placeId));
+              return [...prev, ...unique];
+            });
+          },
+          excludedIds
         );
       }
 
-      // Filter duplicates
+      // Filter duplicates for UI
       const existingIds = new Set(results.map(r => r.placeId));
       const uniqueNewResults = newResults.filter(r => !existingIds.has(r.placeId));
-      
+
       if (uniqueNewResults.length > 0) {
-        setResults(prev => [...prev, ...uniqueNewResults]);
+        // Since this is a "deep load", we add them to both
+        setAllMatchedResults(prev => [...prev, ...uniqueNewResults]);
+        setResults(prev => [...prev, ...uniqueNewResults.slice(0, PAGE_SIZE)]);
+
+        // ✅ Append to cache (deduplicates automatically)
+        const { appendToCacheExplore } = await import('@/services/exploreService');
+        await appendToCacheExplore(
+          userCoords.lat,
+          userCoords.lng,
+          lastSearchContext.type === 'keyword' ? lastSearchContext.keyword! : lastSearchContext.category!.name,
+          searchRadius,
+          uniqueNewResults
+        );
+
+        console.log(`💾 [EXPLORE] Appended ${uniqueNewResults.length} results to cache`);
       }
 
       // Ad logic
       const newCount = loadMoreCount + 1;
       setLoadMoreCount(newCount);
       if (newCount % 2 === 0 && isAdLoaded) {
-        console.log('📺 [Explore] Showing interstitial ad...');
         showInterstitialAd();
       }
     } catch (error) {
@@ -230,6 +298,7 @@ export const useExplore = (initialQuery?: string) => {
   const handleClearSearch = () => {
     setSearchQuery("");
     setResults([]);
+    setAllMatchedResults([]);
     setHasSearched(false);
     setSelectedTags(new Set());
     setLastSearchContext(null);
@@ -280,7 +349,7 @@ export const useExplore = (initialQuery?: string) => {
     selectedCategories,
     error,
     errorType,
-    
+
     // Actions
     handleSearch,
     handleSearchByTags,

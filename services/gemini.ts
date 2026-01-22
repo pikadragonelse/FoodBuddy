@@ -66,10 +66,19 @@ const matchSchema = {
 /**
  * Stage 1 AI: Convert mood tags into search keywords
  */
-export const generateSearchKeywords = async (tags: string[]): Promise<string[]> => {
+export const generateSearchKeywords = async (tags: string[], varietyMode: boolean = false, context?: string): Promise<string[]> => {
   if (!API_KEY) throw new Error("Chưa cấu hình Gemini API Key");
 
-  const prompt = `Bạn là một chuyên gia ẩm thực tại Việt Nam.
+  const prompt = varietyMode
+    ? `Bạn là một chuyên gia ẩm thực tại Việt Nam.
+User đang chọn các thẻ tâm trạng: "${tags.join(', ')}".
+Họ đã xem một số quán cũ và muốn TÌM KIẾM SỰ MỚI MẺ (Hidden Gems).
+
+NHIỆM VỤ: Hãy tạo ra 3-4 từ khóa tìm kiếm KHÁC BIỆT hoàn toàn với các từ khóa thông thường, nhắm vào những ngách khác của mood này.
+Ví dụ: Thay vì "Quán nhậu", hãy tìm "Nhà hàng pub", "Quán nướng chill", "Izakaya".
+
+CHỈ TRẢ VỀ JSON ARRAY CHỨA CÁC CHUỖI TỪ KHÓA.`
+    : `Bạn là một chuyên gia ẩm thực tại Việt Nam.
 User đang chọn các thẻ tâm trạng: "${tags.join(', ')}".
 
 NHIỆM VỤ:

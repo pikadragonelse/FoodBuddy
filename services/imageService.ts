@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 // ========================
 // Configuration
@@ -56,17 +57,17 @@ const isCacheValid = (entry: CacheEntry): boolean => {
 const getFromMemoryCache = (keyword: string): string | null => {
   const normalizedKey = normalizeKeyword(keyword);
   const entry = memoryCache.get(normalizedKey);
-  
+
   if (entry && isCacheValid(entry)) {
     console.log(`⚡ Memory cache HIT for: "${keyword}"`);
     return entry.url;
   }
-  
+
   // Remove expired entry
   if (entry) {
     memoryCache.delete(normalizedKey);
   }
-  
+
   return null;
 };
 
@@ -74,13 +75,15 @@ const getFromMemoryCache = (keyword: string): string | null => {
  * Get from AsyncStorage cache (Layer 2)
  */
 const getFromStorageCache = async (keyword: string): Promise<string | null> => {
+  if (Platform.OS === 'web' && typeof window === 'undefined') return null;
+
   try {
     const cacheKey = getCacheKey(keyword);
     const cached = await AsyncStorage.getItem(cacheKey);
-    
+
     if (cached) {
       const entry: CacheEntry = JSON.parse(cached);
-      
+
       if (isCacheValid(entry)) {
         console.log(`💾 Storage cache HIT for: "${keyword}"`);
         // Populate memory cache for faster subsequent access
@@ -94,7 +97,7 @@ const getFromStorageCache = async (keyword: string): Promise<string | null> => {
   } catch (error) {
     console.warn('⚠️ Storage cache read error:', error);
   }
-  
+
   return null;
 };
 
@@ -107,11 +110,13 @@ const saveToCache = async (keyword: string, url: string): Promise<void> => {
     timestamp: Date.now(),
     keyword: normalizeKeyword(keyword),
   };
-  
+
   // Save to memory cache
   memoryCache.set(normalizeKeyword(keyword), entry);
-  
+
   // Save to AsyncStorage
+  if (Platform.OS === 'web' && typeof window === 'undefined') return;
+
   try {
     const cacheKey = getCacheKey(keyword);
     await AsyncStorage.setItem(cacheKey, JSON.stringify(entry));
@@ -125,12 +130,17 @@ const saveToCache = async (keyword: string, url: string): Promise<void> => {
  * Clean up expired cache entries (call periodically)
  */
 export const cleanupImageCache = async (): Promise<void> => {
+  // Skip if on web server-side (Next.js/Expo Router SSR)
+  if (Platform.OS === 'web' && typeof window === 'undefined') {
+    return;
+  }
+
   try {
     const allKeys = await AsyncStorage.getAllKeys();
     const cacheKeys = allKeys.filter((key: string) => key.startsWith(CACHE_PREFIX));
-    
+
     let removedCount = 0;
-    
+
     for (const key of cacheKeys) {
       try {
         const cached = await AsyncStorage.getItem(key);
@@ -147,13 +157,13 @@ export const cleanupImageCache = async (): Promise<void> => {
         removedCount++;
       }
     }
-    
+
     // Also check if cache size exceeds limit
     const remainingKeys = cacheKeys.length - removedCount;
     if (remainingKeys > MAX_CACHE_SIZE) {
       // Get all remaining entries with timestamps
       const entries: { key: string; timestamp: number }[] = [];
-      
+
       for (const key of cacheKeys) {
         try {
           const cached = await AsyncStorage.getItem(key);
@@ -165,21 +175,21 @@ export const cleanupImageCache = async (): Promise<void> => {
           // Skip corrupted entries
         }
       }
-      
+
       // Sort by timestamp (oldest first) and remove oldest entries
       entries.sort((a, b) => a.timestamp - b.timestamp);
       const toRemove = entries.slice(0, remainingKeys - MAX_CACHE_SIZE);
-      
+
       for (const { key } of toRemove) {
         await AsyncStorage.removeItem(key);
         removedCount++;
       }
     }
-    
+
     if (removedCount > 0) {
       console.log(`🧹 Cleaned up ${removedCount} expired cache entries`);
     }
-    
+
     // Also clean memory cache
     for (const [key, entry] of memoryCache.entries()) {
       if (!isCacheValid(entry)) {
@@ -195,14 +205,16 @@ export const cleanupImageCache = async (): Promise<void> => {
  * Clear all image cache
  */
 export const clearImageCache = async (): Promise<void> => {
+  if (Platform.OS === 'web' && typeof window === 'undefined') return;
+
   try {
     const allKeys = await AsyncStorage.getAllKeys();
     const cacheKeys = allKeys.filter((key: string) => key.startsWith(CACHE_PREFIX));
-    
+
     if (cacheKeys.length > 0) {
       await AsyncStorage.multiRemove(cacheKeys);
     }
-    
+
     memoryCache.clear();
     console.log(`🗑️ Cleared ${cacheKeys.length} cached images`);
   } catch (error) {
@@ -275,16 +287,24 @@ export const getImageCacheStats = async (): Promise<{
   storageCount: number;
   totalSizeEstimate: string;
 }> => {
+  if (Platform.OS === 'web' && typeof window === 'undefined') {
+    return {
+      memoryCount: memoryCache.size,
+      storageCount: 0,
+      totalSizeEstimate: '0 B',
+    };
+  }
+
   try {
     const allKeys = await AsyncStorage.getAllKeys();
     const cacheKeys = allKeys.filter((key: string) => key.startsWith(CACHE_PREFIX));
-    
+
     // Estimate size (rough estimate: ~200 bytes per entry)
     const estimatedBytes = cacheKeys.length * 200;
-    const sizeStr = estimatedBytes < 1024 
+    const sizeStr = estimatedBytes < 1024
       ? `${estimatedBytes} B`
       : `${(estimatedBytes / 1024).toFixed(1)} KB`;
-    
+
     return {
       memoryCount: memoryCache.size,
       storageCount: cacheKeys.length,
@@ -309,18 +329,18 @@ export const getUnsplashImage = async (keyword: string): Promise<string> => {
     if (memoryCached) {
       return memoryCached;
     }
-    
+
     // 2. Check AsyncStorage Cache (Layer 2)
     const storageCached = await getFromStorageCache(keyword);
     if (storageCached) {
       return storageCached;
     }
-    
+
     // 3. Cache MISS - Fetch from Unsplash API
     if (UNSPLASH_ACCESS_KEY) {
       console.log(`📸 Fetching Unsplash image for: "${keyword}"`);
       const response = await fetch(
-        `${UNSPLASH_API_URL}?query=${encodeURIComponent(keyword)}&per_page=1&orientation=landscape`, 
+        `${UNSPLASH_API_URL}?query=${encodeURIComponent(keyword)}&per_page=1&orientation=landscape`,
         {
           headers: {
             'Authorization': `Client-ID ${UNSPLASH_ACCESS_KEY}`
@@ -333,10 +353,10 @@ export const getUnsplashImage = async (keyword: string): Promise<string> => {
         if (data.results && data.results.length > 0) {
           const imageUrl = data.results[0].urls.regular;
           console.log(`✅ Unsplash Image Found: ${imageUrl}`);
-          
+
           // Save to cache for future use
           await saveToCache(keyword, imageUrl);
-          
+
           return imageUrl;
         }
       } else {
@@ -347,10 +367,10 @@ export const getUnsplashImage = async (keyword: string): Promise<string> => {
     // 4. Fallback: Use LoremFlickr (No Key needed)
     console.log(`⚠️ Using LoremFlickr fallback for: "${keyword}"`);
     const fallbackUrl = `https://loremflickr.com/800/600/${encodeURIComponent(keyword)}/food`;
-    
+
     // Also cache fallback URLs
     await saveToCache(keyword, fallbackUrl);
-    
+
     return fallbackUrl;
 
   } catch (error) {
@@ -366,7 +386,7 @@ export const getUnsplashImage = async (keyword: string): Promise<string> => {
 export const getUnsplashImages = async (keywords: string[]): Promise<Map<string, string>> => {
   const results = new Map<string, string>();
   const uncachedKeywords: string[] = [];
-  
+
   // First, check cache for all keywords
   for (const keyword of keywords) {
     const memoryCached = getFromMemoryCache(keyword);
@@ -374,16 +394,16 @@ export const getUnsplashImages = async (keywords: string[]): Promise<Map<string,
       results.set(keyword, memoryCached);
       continue;
     }
-    
+
     const storageCached = await getFromStorageCache(keyword);
     if (storageCached) {
       results.set(keyword, storageCached);
       continue;
     }
-    
+
     uncachedKeywords.push(keyword);
   }
-  
+
   // Fetch uncached images in parallel (with concurrency limit)
   const CONCURRENCY = 3;
   for (let i = 0; i < uncachedKeywords.length; i += CONCURRENCY) {
@@ -394,11 +414,13 @@ export const getUnsplashImages = async (keywords: string[]): Promise<Map<string,
     });
     await Promise.all(promises);
   }
-  
+
   return results;
 };
 
 // Run cleanup on module load (debounced to not affect startup)
 setTimeout(() => {
-  cleanupImageCache();
+  if (Platform.OS !== 'web' || typeof window !== 'undefined') {
+    cleanupImageCache();
+  }
 }, 5000);

@@ -1,8 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { SmartFoodSuggestion } from './foodService';
 
+// AsyncStorage Cache Configuration
+// NOTE: This is a fallback layer. Primary cache is PostgreSQL (see dbCacheService.ts)
 const CACHE_PREFIX = 'food_buddy_cache_';
-const CACHE_EXPIRY = 1000 * 60 * 60 * 4; // 4 hours
+const CACHE_EXPIRY = 1000 * 60 * 60 * 24 * 7; // 7 days (matching database cache)
 
 interface CacheItem {
     timestamp: number;
@@ -27,6 +30,7 @@ export const saveToCache = async (
     tags: string[],
     suggestions: SmartFoodSuggestion[]
 ): Promise<void> => {
+    if (Platform.OS === 'web' && typeof window === 'undefined') return;
     try {
         const key = getCacheKey(location, tags);
         const item: CacheItem = {
@@ -47,6 +51,7 @@ export const getFromCache = async (
     location: string,
     tags: string[]
 ): Promise<SmartFoodSuggestion[] | null> => {
+    if (Platform.OS === 'web' && typeof window === 'undefined') return null;
     try {
         const key = getCacheKey(location, tags);
         const rawData = await AsyncStorage.getItem(key);
@@ -74,6 +79,7 @@ export const getFromCache = async (
  * Clears all food buddy related cache
  */
 export const clearCache = async (): Promise<void> => {
+    if (Platform.OS === 'web' && typeof window === 'undefined') return;
     try {
         const keys = await AsyncStorage.getAllKeys();
         const foodKeys = keys.filter(key => key.startsWith(CACHE_PREFIX));
