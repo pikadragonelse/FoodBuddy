@@ -225,9 +225,13 @@ NHIỆM VỤ:
    - 50-69: Tạm được, match một số yêu cầu
    - 0-49: Không phù hợp
 
-2. CHỈ GIỮ LẠI các quán có điểm ≥ 50 (không bắt buộc phải đủ ${inputPlaces.length} quán)
-   - Ưu tiên trả về NHIỀU quán hơn là ít quán.
-   - Nếu quán phù hợp về món ăn/vibe nhưng budget hơi lệch một chút, vẫn nên giữ lại với điểm 50-70.
+2. GIỮ LẠI các quán có điểm ≥ 40:
+   - 90-100: Hoàn hảo cho buổi hẹn
+   - 70-89: Rất phù hợp
+   - 50-69: Khá ổn, đáng thử
+   - 40-49: Có thể cân nhắc
+   - MỤC TIÊU: Trả về 15-25 quán để user có nhiều lựa chọn
+   - Ưu tiên VARIETY (đa dạng món, giá, phong cách) hơn là chỉ giữ quán "hoàn hảo"
 
 3. SẮP XẾP theo điểm từ cao xuống thấp
 
@@ -264,7 +268,7 @@ Quán B: "Nhà Hàng Buffet" (rating 4.8) → Score: 55 (Đúng bữa trưa/hẹ
 QUY TẮC BẮT BUỘC:
 - KHÔNG thay đổi placeId
 - KHÔNG tự ý thêm quán ngoài danh sách
-- CÓ THỂ loại bỏ quán hoàn toàn không liên quan (score < 50)
+- CÓ THỂ loại bỏ quán hoàn toàn không liên quan (score < 40)
 - Trả về tối đa danh sách đã match.
 - TRẢ VỀ JSON ARRAY theo schema. KHÔNG giải thích.
 `;
@@ -288,8 +292,8 @@ QUY TẮC BẮT BUỘC:
 
     const result: GeminiMatchResult[] = JSON.parse(response.text || "[]");
 
-    // Filter by relevance score (lowered to 50 for even better Load More variety)
-    const MIN_RELEVANCE_SCORE = 50;
+    // Filter by relevance score (lowered to 40 for better variety in dating search)
+    const MIN_RELEVANCE_SCORE = 40;
     const filteredResults = result.filter(r => r.relevanceScore >= MIN_RELEVANCE_SCORE);
 
     // Sort by relevance score (highest first)
@@ -445,18 +449,18 @@ export const searchByKeyword = async (
   const shuffleTier3 = [...tier3].sort(() => 0.5 - Math.random());
   const shuffleOthers = [...others].sort(() => 0.5 - Math.random());
 
-  const TARGET_CANDIDATES = 20;
+  const TARGET_CANDIDATES = 50; // Increased from 20 to 50 for better variety
   let selected: any[] = [];
 
-  const fromT1 = Math.min(10, shuffleTier1.length);
+  const fromT1 = Math.min(20, shuffleTier1.length); // Increased from 10 to 20
   selected.push(...shuffleTier1.slice(0, fromT1));
 
   const remainingAfterT1 = TARGET_CANDIDATES - selected.length;
-  const fromT2 = Math.min(Math.max(6, remainingAfterT1 - 4), shuffleTier2.length);
+  const fromT2 = Math.min(Math.max(15, remainingAfterT1 - 15), shuffleTier2.length); // Increased from 6
   selected.push(...shuffleTier2.slice(0, fromT2));
 
   const remainingAfterT2 = TARGET_CANDIDATES - selected.length;
-  const fromT3 = Math.min(Math.max(3, remainingAfterT2 - 1), shuffleTier3.length);
+  const fromT3 = Math.min(Math.max(10, remainingAfterT2 - 5), shuffleTier3.length); // Increased from 3
   selected.push(...shuffleTier3.slice(0, fromT3));
 
   const remainingAfterT3 = TARGET_CANDIDATES - selected.length;
@@ -628,24 +632,24 @@ export const searchByCategory = async (
       const shuffleOthers = [...others].sort(() => 0.5 - Math.random());
 
       // IMPROVED: Adaptive sampling - fill up to 20 by taking more from lower tiers if needed
-      const TARGET_CANDIDATES = 20;
+      const TARGET_CANDIDATES = 50; // Increased from 20 to 50 for better variety
       let selected: any[] = [];
 
-      // Take from Tier 1 (target: 10, but take what's available)
-      const fromT1 = Math.min(10, shuffleTier1.length);
+      // Take from Tier 1 (target: 20, but take what's available)
+      const fromT1 = Math.min(20, shuffleTier1.length); // Increased from 10 to 20
       selected.push(...shuffleTier1.slice(0, fromT1));
 
-      // Take from Tier 2 (target: 6, but take more if T1 was short)
+      // Take from Tier 2 (target: 15, but take more if T1 was short)
       const remainingAfterT1 = TARGET_CANDIDATES - selected.length;
-      const fromT2 = Math.min(Math.max(6, remainingAfterT1 - 4), shuffleTier2.length);
+      const fromT2 = Math.min(Math.max(15, remainingAfterT1 - 15), shuffleTier2.length); // Increased from 6
       selected.push(...shuffleTier2.slice(0, fromT2));
 
-      // Take from Tier 3 (target: 3, but take more if still short)
+      // Take from Tier 3 (target: 10, but take more if still short)
       const remainingAfterT2 = TARGET_CANDIDATES - selected.length;
-      const fromT3 = Math.min(Math.max(3, remainingAfterT2 - 1), shuffleTier3.length);
+      const fromT3 = Math.min(Math.max(10, remainingAfterT2 - 5), shuffleTier3.length); // Increased from 3
       selected.push(...shuffleTier3.slice(0, fromT3));
 
-      // Take from Others (fill remaining to reach 20)
+      // Take from Others (fill remaining to reach 50)
       const remainingAfterT3 = TARGET_CANDIDATES - selected.length;
       const fromOthers = Math.min(remainingAfterT3, shuffleOthers.length);
       selected.push(...shuffleOthers.slice(0, fromOthers));
