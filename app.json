@@ -10,7 +10,8 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.FoodBuddy"
+      "bundleIdentifier": "com.anonymous.FoodBuddy",
+      "appleTeamId": "9F62KT2238"
     },
     "android": {
       "adaptiveIcon": {
